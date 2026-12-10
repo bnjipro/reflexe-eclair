@@ -1,10 +1,25 @@
 /* =====================================================
    Réflexe Éclair ⚡ — feuille de style
+
+   Sommaire :
+    1. Couleurs et réglages généraux    7. Jeux de réflexes
+    2. Chargement, décor, écrans        8. Couleur piège, Cibles, Mémoire
+    3. Boutons                          9. Duel et podium
+    4. Écran titre                     10. Écran de fin
+    5. Profil, aide, succès            11. Notifications
+    6. Décompte                        12. Téléphones, animations réduites
    ===================================================== */
 
-/* ----- Couleurs du jeu (variables réutilisables) ----- */
+/* =====================================================
+   1. COULEURS ET RÉGLAGES GÉNÉRAUX
+   ===================================================== */
 :root {
+  /* Couleurs du fond : changées par le thème choisi (progression.js) */
+  --fond-a: #4b2bb3;
+  --fond-b: #0d7fbf;
+  --fond-c: #8a1f8f;
   --nuit: #140a33;
+
   --violet: #6c3cf0;
   --violet-fonce: #2a1470;
   --jaune: #ffd23f;
@@ -28,9 +43,9 @@ body {
   font-weight: 800;
   color: white;
   background:
-    radial-gradient(circle at 15% 10%, #4b2bb3 0%, transparent 50%),
-    radial-gradient(circle at 85% 90%, #0d7fbf 0%, transparent 45%),
-    radial-gradient(circle at 80% 15%, #8a1f8f 0%, transparent 35%),
+    radial-gradient(circle at 15% 10%, var(--fond-a) 0%, transparent 50%),
+    radial-gradient(circle at 85% 90%, var(--fond-b) 0%, transparent 45%),
+    radial-gradient(circle at 80% 15%, var(--fond-c) 0%, transparent 35%),
     var(--nuit);
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
@@ -41,7 +56,74 @@ button {
   color: inherit;
 }
 
-/* ----- Calques du décor ----- */
+/* Texte lu par les lecteurs d'écran, mais invisible */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* =====================================================
+   2. CHARGEMENT, DÉCOR, ÉCRANS
+   ===================================================== */
+.chargement {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: radial-gradient(circle at 50% 40%, #2a1470, #140a33);
+  transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+}
+.chargement.cache {
+  opacity: 0;
+  visibility: hidden;
+}
+.chargement-eclair {
+  width: 90px;
+  height: 90px;
+  filter: drop-shadow(0 0 20px #ffd23f);
+  animation: battement 0.9s ease-in-out infinite;
+}
+.chargement-titre {
+  margin: 0;
+  font-family: var(--titre);
+  font-size: 2rem;
+}
+.chargement-barre {
+  width: 180px;
+  height: 8px;
+  border-radius: 8px;
+  background: #ffffff22;
+  overflow: hidden;
+}
+.chargement-barre span {
+  display: block;
+  height: 100%;
+  width: 40%;
+  border-radius: 8px;
+  background: var(--jaune);
+  animation: charge 1s ease-in-out infinite;
+}
+@keyframes battement {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.15); }
+}
+@keyframes charge {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(260%); }
+}
+
 #fond, #confettis {
   position: fixed;
   inset: 0;
@@ -68,17 +150,14 @@ button {
   100% { opacity: 0; }
 }
 
-/* =====================================================
-   Les écrans : un seul visible à la fois,
-   avec une transition douce (fondu + glissement)
-   ===================================================== */
+/* Un seul écran visible à la fois, avec une transition douce */
 .ecran {
   position: fixed;
   inset: 0;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  padding: 24px 16px 40px;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(40px, env(safe-area-inset-bottom));
   overflow-x: hidden;
   overflow-y: auto;
   opacity: 0;
@@ -89,12 +168,14 @@ button {
     transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
     visibility 0s linear 0.45s;
 }
-
 .ecran.actif {
   opacity: 1;
   visibility: visible;
   transform: none;
   transition-delay: 0s;
+}
+.ecran:focus {
+  outline: none;
 }
 
 /* "margin: auto" centre le contenu, mais permet de défiler s'il est trop grand */
@@ -104,7 +185,7 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   text-align: center;
 }
 
@@ -116,14 +197,31 @@ button {
   filter: drop-shadow(0 5px 0 var(--violet-fonce));
 }
 
+.titre-section {
+  font-family: var(--titre);
+  font-weight: normal;
+  font-size: 1.5rem;
+  margin: 10px 0 -4px;
+  align-self: flex-start;
+}
+
 .slogan {
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   margin: 0;
   opacity: 0.9;
 }
 
+/* Petit "pop" pour les textes qui apparaissent */
+.pop {
+  animation: pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+@keyframes pop {
+  from { transform: scale(0.3); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
 /* =====================================================
-   Boutons
+   3. BOUTONS
    ===================================================== */
 .btn {
   font-family: var(--titre);
@@ -147,16 +245,22 @@ button {
   transform: translateY(4px);
   box-shadow: 0 2px 0 var(--jaune-fonce), 0 4px 10px #0006;
 }
-.btn:focus-visible, .carte-mode:focus-visible, .bouton-son:focus-visible {
+
+/* Contour bien visible quand on navigue au clavier */
+button:focus-visible, input:focus-visible {
   outline: 4px solid white;
   outline-offset: 3px;
 }
 
 .btn.gros {
-  font-size: 2.2rem;
-  padding: 16px 56px;
+  font-size: 2.4rem;
+  padding: 16px 64px;
   border-radius: 24px;
   animation: pulse 1.8s ease-in-out infinite;
+}
+.btn.gros-moyen {
+  font-size: 1.8rem;
+  padding: 14px 40px;
 }
 
 .btn.bleu {
@@ -174,6 +278,11 @@ button {
   font-size: 1.15rem;
 }
 .btn.secondaire:active { box-shadow: 0 2px 0 #00000040; }
+.btn.secondaire.choisi {
+  background: var(--jaune);
+  color: var(--violet-fonce);
+  border-color: var(--jaune);
+}
 
 @keyframes pulse {
   0%, 100% { box-shadow: 0 6px 0 var(--jaune-fonce), 0 0 0 0 #ffd23f88; }
@@ -197,10 +306,87 @@ button {
   transition: transform 0.15s;
 }
 .bouton-son:hover { transform: scale(1.1); }
+body.en-duel .bouton-son { display: none; }
+
+/* Bouton pour quitter un jeu (en haut à gauche) */
+.bouton-quitter {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: 14px;
+  z-index: 25;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px solid #ffffff66;
+  background: #00000033;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
 
 /* =====================================================
-   Écran titre
+   4. ÉCRAN TITRE
    ===================================================== */
+
+/* Puce du profil */
+.puce-profil {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px 6px 6px;
+  border-radius: 40px;
+  border: 2px solid #ffffff44;
+  background: #00000033;
+  cursor: pointer;
+  text-align: left;
+  backdrop-filter: blur(6px);
+  transition: transform 0.15s;
+  max-width: calc(100% - 70px);
+}
+.puce-profil:hover { transform: scale(1.04); }
+.puce-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.7rem;
+  background: linear-gradient(#ffffff33, #ffffff11);
+  flex-shrink: 0;
+}
+.puce-texte {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.puce-texte b {
+  font-size: 1.05rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.puce-texte small {
+  font-size: 0.8rem;
+  color: var(--jaune);
+}
+.mini-barre {
+  display: block;
+  width: 110px;
+  height: 6px;
+  border-radius: 6px;
+  background: #ffffff22;
+  margin-top: 3px;
+  overflow: hidden;
+}
+.mini-barre span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--jaune);
+  border-radius: 6px;
+}
+
+/* Logo */
 .logo {
   display: flex;
   flex-direction: column;
@@ -208,28 +394,22 @@ button {
   cursor: pointer;
   user-select: none;
 }
-
 .logo-eclair {
-  width: clamp(80px, 22vw, 120px);
-  height: clamp(80px, 22vw, 120px);
+  width: clamp(64px, 16vw, 96px);
+  height: clamp(64px, 16vw, 96px);
   filter: drop-shadow(0 0 18px #ffd23fcc);
-  animation: tombe 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) both, flotte 3s ease-in-out 0.7s infinite, scintille 5s linear infinite;
 }
-
 .logo-texte {
   font-family: var(--titre);
   font-weight: normal;
-  font-size: clamp(3.2rem, 14vw, 6.5rem);
+  font-size: clamp(2.8rem, 12vw, 5.5rem);
   line-height: 0.9;
   margin: 0;
 }
 .logo-texte span { display: block; }
-
 .l1 {
   filter: drop-shadow(0 6px 0 var(--violet-fonce));
-  animation: arriveGauche 0.8s cubic-bezier(0.2, 1.4, 0.4, 1) 0.2s both;
 }
-
 .l2 {
   background: linear-gradient(90deg, #ffd23f, #ff8a3d, #ff5fa2, #ffd23f);
   background-size: 300% 100%;
@@ -237,13 +417,15 @@ button {
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 6px 0 var(--violet-fonce));
-  animation: arriveDroite 0.8s cubic-bezier(0.2, 1.4, 0.4, 1) 0.35s both, brille 4s linear infinite;
 }
 
-/* Petit "coup de foudre" quand on clique sur le logo */
-.logo.zap .logo-eclair {
-  animation: zap 0.5s ease;
+/* Les animations du logo démarrent quand le chargement est fini */
+body.pret .logo-eclair {
+  animation: tombe 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) both, flotte 3s ease-in-out 0.7s infinite, scintille 5s linear infinite;
 }
+body.pret .l1 { animation: arriveGauche 0.8s cubic-bezier(0.2, 1.4, 0.4, 1) 0.2s both; }
+body.pret .l2 { animation: arriveDroite 0.8s cubic-bezier(0.2, 1.4, 0.4, 1) 0.35s both, brille 4s linear infinite; }
+body.pret .logo.zap .logo-eclair { animation: zap 0.5s ease; }
 
 @keyframes tombe {
   from { transform: translateY(-120px) rotate(-20deg); opacity: 0; }
@@ -275,7 +457,154 @@ button {
   100% { transform: scale(1); }
 }
 
-/* Champ prénom */
+.sous-bouton {
+  margin: -4px 0 0;
+  font-size: 0.95rem;
+  opacity: 0.8;
+}
+
+/* Carte du défi du jour */
+.carte-defi {
+  width: 100%;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #ff8a3d55, #ff5fa244);
+  border: 3px solid #ff8a3d;
+  box-shadow: 0 0 30px #ff8a3d44;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+.carte-defi.fait {
+  border-color: #3ddc84;
+  background: linear-gradient(135deg, #3ddc8433, #3ec5ff22);
+  box-shadow: none;
+}
+.defi-haut {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.defi-titre {
+  font-family: var(--titre);
+  font-size: 1.35rem;
+}
+.defi-titre small {
+  font-family: "Nunito", sans-serif;
+  font-size: 0.95rem;
+  opacity: 0.8;
+}
+.defi-serie {
+  font-family: var(--titre);
+  font-size: 1.4rem;
+  padding: 2px 12px;
+  border-radius: 20px;
+  background: #00000033;
+}
+.defi-jeu {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.defi-statut {
+  margin: 0;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.defi-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.defi-boutons .btn {
+  font-size: 1.15rem;
+  padding: 10px 20px;
+}
+.defi-message {
+  margin: 0;
+  min-height: 0;
+  font-size: 0.95rem;
+}
+
+/* Cartes des jeux solo */
+.jeux {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  width: 100%;
+}
+.carte-mode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  border-radius: 20px;
+  border: 3px solid #ffffff33;
+  background: #ffffff12;
+  cursor: pointer;
+  transition: transform 0.2s, border-color 0.2s, background 0.2s;
+  touch-action: manipulation;
+}
+.carte-mode:hover {
+  transform: translateY(-4px);
+  background: #ffffff1f;
+  border-color: var(--jaune);
+}
+.mode-icone { font-size: 2.2rem; }
+.mode-nom   { font-family: var(--titre); font-size: 1.3rem; }
+.mode-desc  { font-size: 0.88rem; opacity: 0.85; font-weight: 600; }
+.mode-record {
+  margin-top: 2px;
+  font-size: 0.85rem;
+  color: var(--jaune);
+}
+
+/* Carte du duel */
+.carte-duel {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: 20px;
+  border: 3px solid #3ec5ff;
+  background: linear-gradient(135deg, #3ec5ff33, #b388ff33);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.2s;
+}
+.carte-duel:hover { transform: translateY(-4px); }
+.duel-icone { font-size: 2.6rem; }
+.duel-texte b {
+  display: block;
+  font-family: var(--titre);
+  font-weight: normal;
+  font-size: 1.5rem;
+}
+.duel-texte small {
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+
+/* =====================================================
+   5. PROFIL, AIDE, SUCCÈS
+   ===================================================== */
+.etiquette {
+  font-size: 1rem;
+  opacity: 0.85;
+  margin-bottom: -8px;
+}
+
 input {
   font-family: var(--titre);
   font-size: 1.6rem;
@@ -299,57 +628,116 @@ input.erreur {
   animation: secousse 0.4s;
 }
 
-/* Cartes de choix du mode */
-.modes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  width: 100%;
+.profil-message {
+  margin: 0;
+  min-height: 1.3em;
+  color: var(--jaune);
+  font-size: 1.1rem;
 }
 
-.carte-mode {
+.carte-niveau {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: 20px;
+  background: #ffffff14;
+  border: 2px solid #ffffff2a;
+  text-align: left;
+}
+.profil-avatar {
+  font-size: 3.5rem;
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff55, #ffffff11);
+  border: 3px solid var(--jaune);
+  flex-shrink: 0;
+}
+.profil-infos {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 14px 10px;
-  border-radius: 20px;
+  gap: 6px;
+}
+.profil-infos b {
+  font-family: var(--titre);
+  font-weight: normal;
+  font-size: 1.6rem;
+}
+.profil-infos small { opacity: 0.85; }
+.profil-stats {
+  margin: 0;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+/* Barre d'XP (profil et écran de fin) */
+.barre-xp {
+  height: 14px;
+  border-radius: 10px;
+  background: #00000040;
+  overflow: hidden;
+  border: 2px solid #ffffff33;
+}
+.barre-xp span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #ffd23f, #ff8a3d);
+  box-shadow: 0 0 12px #ffd23f;
+  transition: width 1.2s cubic-bezier(0.3, 1, 0.4, 1);
+}
+
+/* Grilles de choix (avatars, thèmes) */
+.grille-choix {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+.grille-choix.themes {
+  grid-template-columns: repeat(3, 1fr);
+}
+.choix {
+  aspect-ratio: 1;
+  border-radius: 18px;
   border: 3px solid #ffffff33;
-  background: #ffffff12;
+  background: #ffffff14;
+  font-size: 2rem;
   cursor: pointer;
-  transition: transform 0.2s, border-color 0.2s, background 0.2s;
-  touch-action: manipulation;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  transition: transform 0.15s, border-color 0.15s;
 }
-.carte-mode:hover {
-  transform: translateY(-4px);
-  background: #ffffff1f;
+.choix small {
+  font-size: 0.75rem;
+  opacity: 0.8;
 }
-.carte-mode.choisi {
+.choix:hover:not(:disabled) { transform: scale(1.08); }
+.choix:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  font-size: 1.3rem;
+}
+.choix.choisi {
   border-color: var(--jaune);
-  background: linear-gradient(#ffd23f33, #ffd23f10);
-  box-shadow: 0 0 24px #ffd23f55;
-  transform: translateY(-4px);
+  box-shadow: 0 0 18px #ffd23f88;
+}
+.choix.theme {
+  aspect-ratio: auto;
+  min-height: 70px;
+  font-size: 1rem;
+  padding: 8px;
+  text-shadow: 0 2px 4px #000a;
 }
 
-.mode-icone { font-size: 2.2rem; }
-.mode-nom   { font-family: var(--titre); font-size: 1.4rem; }
-.mode-desc  { font-size: 0.9rem; opacity: 0.85; font-weight: 600; }
-.mode-record {
-  margin-top: 4px;
-  font-size: 0.85rem;
-  color: var(--jaune);
-}
-
-.liens {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  justify-content: center;
-}
-
-/* =====================================================
-   Écran "Comment jouer"
-   ===================================================== */
+/* Comment jouer */
 .carte-aide {
   width: 100%;
   background: #ffffff14;
@@ -363,23 +751,25 @@ input.erreur {
 .carte-aide h3 {
   font-family: var(--titre);
   font-weight: normal;
-  font-size: 1.5rem;
+  font-size: 1.45rem;
   margin: 0 0 8px;
   color: var(--jaune);
 }
 .carte-aide p { margin: 8px 0; }
-.petit { font-size: 0.9rem; opacity: 0.8; }
+.petit { font-size: 0.9rem; opacity: 0.85; }
 
 .txt-rouge { color: #ff6b7d; }
 .txt-vert  { color: #4dff91; }
 .txt-bleu  { color: #6fb6ff; }
 
 kbd {
+  display: inline-block;
   background: white;
   color: var(--violet-fonce);
   border-radius: 6px;
   padding: 1px 8px;
   box-shadow: 0 3px 0 #999;
+  font-family: var(--titre);
 }
 
 .rangs-aide {
@@ -394,22 +784,14 @@ kbd {
   padding: 10px 4px;
   font-size: 1.1rem;
 }
-.rangs-aide small {
-  display: block;
-  font-size: 0.8rem;
-  opacity: 0.8;
-}
 
-/* =====================================================
-   Écran des succès
-   ===================================================== */
+/* Succès */
 .grille-succes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 12px;
   width: 100%;
 }
-
 .carte-succes {
   display: flex;
   align-items: center;
@@ -422,35 +804,64 @@ kbd {
 }
 .carte-succes .icone { font-size: 2.2rem; }
 .carte-succes b { display: block; font-family: var(--titre); font-weight: normal; font-size: 1.15rem; }
-.carte-succes small { font-weight: 600; opacity: 0.85; }
-
+.carte-succes small { font-weight: 600; opacity: 0.9; }
 .carte-succes.verrouille {
   background: #ffffff0d;
   border-color: #ffffff22;
-  opacity: 0.6;
 }
-.carte-succes.verrouille .icone { filter: grayscale(1); }
+.carte-succes.verrouille b,
+.carte-succes.verrouille .icone { opacity: 0.6; }
 
 /* =====================================================
-   Écran de jeu
+   6. DÉCOMPTE 3, 2, 1
    ===================================================== */
-#ecran-jeu {
-  padding: 0;
-  overflow: hidden;
+.decompte {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 45%, #2a1470ee, #0b0520f5);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s, visibility 0s linear 0.25s;
+  pointer-events: none;
+}
+.decompte.visible {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.compte-titre {
+  margin: 0;
+  font-family: var(--titre);
+  font-size: clamp(1.8rem, 7vw, 3rem);
+}
+.compte-regle {
+  margin: 0;
+  max-width: 520px;
+  font-size: clamp(1.1rem, 4vw, 1.4rem);
+  color: var(--jaune);
+}
+.compte-nombre {
+  margin: 10px 0 0;
+  font-family: var(--titre);
+  font-size: clamp(5rem, 26vw, 10rem);
+  line-height: 1;
+  filter: drop-shadow(0 6px 0 #00000060);
 }
 
-.bouton-quitter {
-  position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  left: 14px;
-  z-index: 5;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border: 2px solid #ffffff66;
-  background: #00000033;
-  font-size: 1.4rem;
-  cursor: pointer;
+/* =====================================================
+   7. JEUX DE RÉFLEXES (Classique, Survie, Piège)
+   ===================================================== */
+.ecran.plein {
+  padding: 0;
+  overflow: hidden;
 }
 
 .zone {
@@ -502,13 +913,17 @@ kbd {
 .info-mode {
   position: absolute;
   top: max(24px, env(safe-area-inset-top));
-  left: 0;
-  right: 0;
+  left: 70px;
+  right: 70px;
   margin: 0;
   font-family: var(--titre);
-  font-size: 1.3rem;
+  font-size: 1.25rem;
   opacity: 0.9;
   pointer-events: none;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .info-manche {
@@ -523,16 +938,8 @@ kbd {
   font-size: clamp(3.5rem, 15vw, 8.5rem);
   line-height: 1;
   margin: 12px 0;
+  min-height: 1em;
   filter: drop-shadow(0 6px 0 #00000040);
-}
-
-/* Animation "pop" pour les gros messages (compte à rebours, temps…) */
-.message.pop {
-  animation: pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1);
-}
-@keyframes pop {
-  from { transform: scale(0.3); opacity: 0; }
-  to   { transform: scale(1); opacity: 1; }
 }
 
 .detail {
@@ -571,7 +978,7 @@ kbd {
   color: white;
 }
 
-/* Vibration de l'écran quand on clique trop tôt */
+/* Vibration de l'écran quand on se trompe */
 .secousse {
   animation: secousse 0.45s;
 }
@@ -585,11 +992,519 @@ kbd {
 }
 
 /* =====================================================
-   Écran de fin
+   8. COULEUR PIÈGE, CHASSE AUX CIBLES, MÉMOIRE FLASH
    ===================================================== */
-/* La couleur du rang est choisie par script.js */
+.jeu-sombre {
+  background: radial-gradient(circle at 50% 40%, #2d1a6b, #0b0520);
+}
+
+.barre-infos {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  width: min(100%, 520px);
+  font-family: var(--titre);
+  font-size: 1.4rem;
+}
+.barre-infos.haut {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 62px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+/* --- Couleur piège --- */
+.zone-couleur {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 80px 16px 40px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  text-align: center;
+}
+.consigne {
+  margin: 0;
+  font-size: 1.1rem;
+  opacity: 0.85;
+}
+.carte-couleur {
+  width: min(92vw, 460px);
+  padding: 40px 20px 24px;
+  border-radius: 30px;
+  background: #0d0722;
+  box-shadow: 0 16px 40px #0008, 0 0 0 6px #ffffff33;
+  transition: box-shadow 0.2s;
+}
+.carte-couleur.bien { box-shadow: 0 16px 40px #0008, 0 0 0 8px #3ddc84; }
+.carte-couleur.mal  { box-shadow: 0 16px 40px #0008, 0 0 0 8px #ff4d5e; }
+.mot-couleur {
+  display: block;
+  font-family: var(--titre);
+  font-size: clamp(3.5rem, 16vw, 6rem);
+  line-height: 1.1;
+  min-height: 1.1em;
+}
+.minuteur {
+  margin-top: 20px;
+  height: 10px;
+  border-radius: 10px;
+  background: #ffffff18;
+  overflow: hidden;
+}
+.minuteur span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ff8a3d, #ffd23f);
+  transform-origin: left;
+}
+.retour-couleur {
+  margin: 0;
+  min-height: 1.5em;
+  font-family: var(--titre);
+  font-size: 1.6rem;
+}
+
+/* --- Chasse aux cibles --- */
+.arene {
+  position: absolute;
+  inset: calc(max(14px, env(safe-area-inset-top)) + 106px) 16px max(16px, env(safe-area-inset-bottom));
+  border-radius: 24px;
+  border: 2px dashed #ffffff22;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cible {
+  --taille: clamp(54px, 13vmin, 84px);
+  position: absolute;
+  width: var(--taille);
+  height: var(--taille);
+  margin: calc(var(--taille) / -2) 0 0 calc(var(--taille) / -2);
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  background: radial-gradient(circle, #fff 0 14%, #ff4d5e 15% 34%, #fff 35% 52%, #ff4d5e 53% 72%, #fff 73%);
+  box-shadow: 0 0 0 4px #ffffff55, 0 8px 20px #000a;
+  touch-action: none;
+}
+.cible.apparait {
+  animation: apparait 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+@keyframes apparait {
+  from { transform: scale(0); }
+  to   { transform: scale(1); }
+}
+.explosion {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border-radius: 50%;
+  border: 5px solid #ffd23f;
+  pointer-events: none;
+  animation: explose 0.45s ease-out forwards;
+}
+@keyframes explose {
+  from { transform: scale(0.5); opacity: 1; }
+  to   { transform: scale(3); opacity: 0; }
+}
+.texte-volant {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: var(--titre);
+  font-size: 1.3rem;
+  color: #ff6b7d;
+  pointer-events: none;
+  animation: envol 0.8s ease-out forwards;
+}
+@keyframes envol {
+  to { transform: translate(-50%, -150%); opacity: 0; }
+}
+
+/* --- Mémoire flash --- */
+.zone-memoire {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 80px 16px 30px;
+  text-align: center;
+}
+.memoire-message {
+  margin: 0;
+  min-height: 1.4em;
+  font-family: var(--titre);
+  font-size: clamp(1.4rem, 5vw, 2rem);
+}
+.pads {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  width: min(86vw, 52vh, 440px);
+  aspect-ratio: 1;
+}
+.pad {
+  position: relative;
+  border-radius: 28px;
+  border: 4px solid #ffffff22;
+  background: var(--pad);
+  opacity: 0.45;
+  cursor: default;
+  display: grid;
+  place-items: center;
+  font-size: clamp(2.2rem, 9vw, 3.6rem);
+  color: #ffffffcc;
+  transition: opacity 0.12s, transform 0.12s, box-shadow 0.12s;
+  touch-action: none;
+  user-select: none;
+}
+.pad small {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  font-size: 1rem;
+  opacity: 0.8;
+}
+.pads.actifs .pad {
+  cursor: pointer;
+  opacity: 0.7;
+}
+.pads.actifs .pad:hover { opacity: 0.85; }
+.pad.allume {
+  opacity: 1 !important;
+  transform: scale(1.05);
+  box-shadow: 0 0 40px var(--pad), 0 0 0 4px white;
+}
+.pad.indice {
+  animation: indice 0.4s ease-in-out 3;
+}
+@keyframes indice {
+  50% { opacity: 1; box-shadow: 0 0 40px var(--pad), 0 0 0 6px white; }
+}
+
+/* =====================================================
+   9. DUEL ET PODIUM
+   ===================================================== */
+.choix-nombre {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.liste-joueurs {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ligne-joueur {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: #ffffff12;
+  border: 3px solid var(--joueur);
+  flex-wrap: wrap;
+}
+.touche-joueur {
+  font-size: 1.6rem;
+  min-width: 48px;
+  text-align: center;
+  background: var(--joueur);
+  color: #1a0b3d;
+  box-shadow: 0 4px 0 #0005;
+  border-radius: 10px;
+  padding: 4px 10px;
+}
+.ligne-joueur input {
+  flex: 1;
+  min-width: 140px;
+  font-size: 1.3rem;
+  padding: 8px 14px;
+  text-align: left;
+}
+.pastilles {
+  display: flex;
+  gap: 6px;
+}
+.pastille {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.pastille:hover { transform: scale(1.15); }
+.pastille.choisie {
+  border-color: white;
+  box-shadow: 0 0 0 3px #00000055;
+  transform: scale(1.15);
+}
+
+/* Le jeu : une zone par joueur */
+.zones-duel {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  background: #000;
+}
+.zones-duel.joueurs-2 { grid-template-columns: 1fr 1fr; }
+.zones-duel.joueurs-3 { grid-template-columns: 1fr 1fr 1fr; }
+.zones-duel.joueurs-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+
+.zone-joueur {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--joueur) 45%, #140a33), #140a33);
+  border: 6px solid var(--joueur);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  text-align: center;
+  transition: filter 0.15s;
+}
+.zone-joueur-texte {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+.zj-nom {
+  font-family: var(--titre);
+  font-weight: normal;
+  font-size: clamp(1.4rem, 5vw, 2.4rem);
+  color: var(--joueur);
+  filter: drop-shadow(0 3px 0 #0008);
+}
+.zj-touche {
+  font-size: 0.95rem;
+  opacity: 0.8;
+}
+.zj-statut {
+  font-family: var(--titre);
+  font-size: clamp(1.2rem, 4vw, 1.9rem);
+  min-height: 1.3em;
+}
+.zj-score {
+  font-size: 1.1rem;
+  padding: 2px 12px;
+  border-radius: 12px;
+  background: #00000055;
+}
+.zone-joueur.gagne {
+  background: var(--joueur);
+}
+.zone-joueur.gagne .zj-nom,
+.zone-joueur.gagne .zj-statut,
+.zone-joueur.gagne .zj-touche { color: #1a0b3d; filter: none; }
+.zone-joueur.appuye { filter: brightness(1.3); }
+.zone-joueur.faux {
+  filter: grayscale(0.8) brightness(0.7);
+}
+
+/* Le "feu" au centre de l'écran */
+.feu {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  width: clamp(130px, 30vmin, 220px);
+  height: clamp(130px, 30vmin, 220px);
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 6px solid white;
+  box-shadow: 0 0 0 6px #0008, 0 10px 40px #000a;
+  pointer-events: none;
+  text-align: center;
+}
+.feu small { font-size: 0.85rem; opacity: 0.9; }
+.feu b {
+  font-family: var(--titre);
+  font-weight: normal;
+  font-size: clamp(1.4rem, 6vmin, 2.4rem);
+}
+.feu.attente { background: radial-gradient(circle, #ff5a6e, #b80d2b); }
+.feu.piege   { background: radial-gradient(circle, #5aa9ff, #1238b8); }
+.feu.fin     { background: radial-gradient(circle, #7d52ff, #2a1470); }
+.feu.go {
+  background: radial-gradient(circle, #6dffa6, #0e9e45);
+  animation: feuGo 0.35s ease-out;
+}
+@keyframes feuGo {
+  from { transform: translate(-50%, -50%) scale(1.5); }
+  to   { transform: translate(-50%, -50%) scale(1); }
+}
+
+/* Tableau des scores entre les manches */
+.tableau {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: #0b0520cc;
+  backdrop-filter: blur(4px);
+}
+.tableau-boite {
+  width: min(100%, 440px);
+  padding: 20px;
+  border-radius: 24px;
+  background: linear-gradient(#2d1a6b, #1a0b3d);
+  border: 3px solid #ffffff33;
+  text-align: center;
+  box-shadow: 0 20px 50px #000a;
+}
+.tableau-boite h3 {
+  margin: 0 0 14px;
+  font-family: var(--titre);
+  font-weight: normal;
+  font-size: 1.6rem;
+}
+.tableau-boite .btn { margin: 4px; }
+.petit-bouton {
+  font-size: 0.95rem !important;
+  padding: 8px 16px !important;
+}
+.tableau-lignes {
+  position: relative;
+  margin-bottom: 16px;
+}
+.ligne-tableau {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--joueur) 30%, #1a0b3d);
+  border-left: 8px solid var(--joueur);
+  transition: transform 0.7s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.lt-place { width: 30px; font-size: 1.4rem; }
+.lt-nom {
+  flex: 1;
+  text-align: left;
+  font-size: 1.2rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lt-gain {
+  font-family: var(--titre);
+  color: #3ddc84;
+  font-size: 1.3rem;
+  opacity: 0;
+}
+.ligne-tableau.monte .lt-gain {
+  animation: gain 1.4s ease-out forwards;
+}
+@keyframes gain {
+  0%   { opacity: 0; transform: translateY(10px); }
+  30%  { opacity: 1; transform: none; }
+  100% { opacity: 1; }
+}
+.lt-score {
+  font-family: var(--titre);
+  font-size: 1.6rem;
+  min-width: 40px;
+  text-align: right;
+}
+
+/* Podium */
+.podium {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 300px;
+  margin-top: 10px;
+}
+.marche {
+  flex: 1;
+  max-width: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  animation: monteMarche 0.8s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.marche-medaille { font-size: 2.6rem; }
+.marche-nom {
+  font-family: var(--titre);
+  font-weight: normal;
+  font-size: 1.4rem;
+  color: var(--joueur);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.marche-points { opacity: 0.9; }
+.marche-bloc {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 16px 16px 0 0;
+  background: linear-gradient(var(--joueur), color-mix(in srgb, var(--joueur) 40%, #140a33));
+  font-family: var(--titre);
+  font-size: 2.4rem;
+  color: #1a0b3d;
+  box-shadow: 0 0 30px color-mix(in srgb, var(--joueur) 50%, transparent);
+}
+.marche-1 .marche-bloc { height: 170px; }
+.marche-2 .marche-bloc { height: 120px; }
+.marche-3 .marche-bloc { height: 80px; }
+.marche-1 .marche-medaille { font-size: 3.4rem; animation: flotte 2s ease-in-out infinite; }
+@keyframes monteMarche {
+  from { transform: translateY(120px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+.podium-autres {
+  font-size: 1.1rem;
+  opacity: 0.85;
+  min-height: 1.2em;
+}
+
+/* =====================================================
+   10. ÉCRAN DE FIN
+   ===================================================== */
 #ecran-fin {
   --couleur-rang: #ffd23f;
+}
+.etiquette-defi {
+  margin: 0 0 -8px;
+  padding: 4px 16px;
+  border-radius: 20px;
+  background: #ff8a3d;
+  font-family: var(--titre);
 }
 
 .badge {
@@ -600,8 +1515,6 @@ kbd {
   place-items: center;
   margin-top: 8px;
 }
-
-/* Rayons qui tournent derrière le badge */
 .badge-rayons {
   position: absolute;
   inset: -30px;
@@ -612,7 +1525,6 @@ kbd {
   mask: radial-gradient(circle, black 30%, transparent 70%);
   animation: tourne 12s linear infinite;
 }
-
 .badge-emoji {
   position: relative;
   width: 130px;
@@ -625,25 +1537,21 @@ kbd {
   border: 6px solid white;
   box-shadow: 0 0 40px var(--couleur-rang), 0 8px 0 #00000040;
 }
-
 .ecran-fin-actif .badge-emoji {
   animation: rebond 0.8s cubic-bezier(0.3, 1.8, 0.5, 1) 0.2s both;
 }
-
 .badge-nom {
   font-family: var(--titre);
   font-size: 2.4rem;
   margin: 0;
-  color: var(--couleur-rang, var(--jaune));
+  color: var(--couleur-rang);
   filter: drop-shadow(0 4px 0 var(--violet-fonce));
 }
-
 .conseil {
   margin: 0;
   font-size: 1.1rem;
   opacity: 0.9;
 }
-
 @keyframes tourne {
   to { transform: rotate(360deg); }
 }
@@ -692,6 +1600,36 @@ kbd {
   to   { transform: scale(1.08); text-shadow: 0 0 20px #ffd23f; }
 }
 
+/* Bloc des XP gagnés */
+.bloc-xp {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: #00000030;
+  border: 2px solid #ffd23f55;
+  text-align: left;
+}
+.bloc-xp-haut {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.bloc-xp-haut b {
+  font-family: var(--titre);
+  font-weight: normal;
+  font-size: 1.7rem;
+  color: var(--jaune);
+}
+.xp-details {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
 /* Graphique */
 .graphique {
   width: 100%;
@@ -720,7 +1658,6 @@ kbd {
   from { transform: scaleY(0); }
   to   { transform: scaleY(1); }
 }
-
 .legende {
   margin: 8px 0 4px;
   display: flex;
@@ -729,7 +1666,7 @@ kbd {
   gap: 4px 16px;
   font-size: 0.85rem;
   font-weight: 600;
-  opacity: 0.8;
+  opacity: 0.85;
 }
 .leg-moyenne { color: var(--jaune); }
 
@@ -739,14 +1676,13 @@ kbd {
   gap: 14px;
   justify-content: center;
 }
-
 .message-copie {
   margin: 0;
   min-height: 1.4em;
 }
 
 /* =====================================================
-   Notifications de succès
+   11. NOTIFICATIONS
    ===================================================== */
 .toasts {
   position: fixed;
@@ -761,6 +1697,17 @@ kbd {
   pointer-events: none;
   width: min(92vw, 380px);
 }
+body.en-jeu .toasts { display: none; }
+/* Sur grand écran : en bas à droite, pour ne pas cacher le contenu */
+@media (min-width: 1100px) {
+  .toasts {
+    top: auto;
+    left: auto;
+    right: 20px;
+    bottom: 20px;
+    transform: none;
+  }
+}
 .toast {
   width: 100%;
   display: flex;
@@ -774,9 +1721,8 @@ kbd {
   animation: toastArrive 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both, toastPart 0.4s ease-in 2.9s forwards;
 }
 .toast .icone { font-size: 2rem; }
-.toast small  { display: block; font-size: 0.8rem; opacity: 0.7; }
+.toast small  { display: block; font-size: 0.8rem; opacity: 0.75; }
 .toast b      { font-family: var(--titre); font-weight: normal; font-size: 1.15rem; }
-
 @keyframes toastArrive {
   from { transform: translateY(-80px) scale(0.6); opacity: 0; }
   to   { transform: none; opacity: 1; }
@@ -786,37 +1732,48 @@ kbd {
 }
 
 /* =====================================================
-   Adaptation aux petits écrans (téléphones)
+   12. TÉLÉPHONES ET ANIMATIONS RÉDUITES
    ===================================================== */
 @media (max-width: 600px) {
-  .modes {
-    grid-template-columns: 1fr;
+  .contenu { gap: 14px; }
+  .jeux {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
   }
-  .carte-mode {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    grid-template-areas:
-      "icone nom"
-      "icone desc"
-      "icone record";
-    column-gap: 14px;
-    row-gap: 0;
-    text-align: left;
-    padding: 10px 14px;
-  }
-  .mode-icone  { grid-area: icone; align-self: center; }
-  .mode-nom    { grid-area: nom; }
-  .mode-desc   { grid-area: desc; }
-  .mode-record { grid-area: record; margin-top: 2px; }
-  .mode-record:empty { display: none; }
+  .carte-mode { padding: 12px 8px; }
+  .mode-icone { font-size: 1.9rem; }
+  .mode-nom   { font-size: 1.15rem; }
+  .mode-desc  { display: none; }
 
-  .btn.gros { font-size: 1.9rem; padding: 14px 44px; }
+  .btn.gros { font-size: 2rem; padding: 14px 48px; }
+  .grille-choix { grid-template-columns: repeat(4, 1fr); }
+  .grille-choix.themes { grid-template-columns: repeat(2, 1fr); }
   .rangs-aide { grid-template-columns: repeat(2, 1fr); }
   .stat strong { font-size: 1.35rem; }
+  .stat span { font-size: 0.8rem; }
   .toasts { width: min(88vw, 320px); }
   .toast { padding: 6px 12px; }
   .toast .icone { font-size: 1.5rem; }
-  .stat span { font-size: 0.8rem; }
+  .podium { min-height: 260px; gap: 8px; }
+  .marche-nom { font-size: 1.1rem; }
+  .marche-1 .marche-bloc { height: 140px; }
+  .marche-2 .marche-bloc { height: 100px; }
+  .marche-3 .marche-bloc { height: 66px; }
+  .info-mode { font-size: 1.05rem; }
+}
+
+/* Téléphone en portrait : les zones du duel s'empilent */
+@media (orientation: portrait) and (max-width: 820px) {
+  .zones-duel.joueurs-2 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .zones-duel.joueurs-3 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr 1fr; }
+}
+
+/* Sur un écran tactile posé à plat : les joueurs du haut lisent à l'envers */
+@media (pointer: coarse) and (orientation: portrait) {
+  .zones-duel.joueurs-2 .zone-joueur:nth-child(1) .zone-joueur-texte,
+  .zones-duel.joueurs-4 .zone-joueur:nth-child(-n + 2) .zone-joueur-texte {
+    transform: rotate(180deg);
+  }
 }
 
 /* Pour les personnes qui préfèrent moins d'animations */

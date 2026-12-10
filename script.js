@@ -1,74 +1,210 @@
 // =====================================================
-//  Réflexe Éclair ⚡ — mini-jeu de temps de réaction
-//  Fichier organisé en parties :
-//   1. Réglages        6. Déroulement du jeu
-//   2. Sauvegarde      7. Fin de partie + graphique
-//   3. Sons            8. Succès
-//   4. Effets visuels  9. Écrans annexes
-//   5. Écrans         10. Boutons et clavier
+//  Réflexe Éclair ⚡ — LE CŒUR DU JEU
+//
+//  Ce fichier contient ce qui est commun à tous les jeux.
+//  Les autres fichiers ajoutent chacun une partie :
+//   - progression.js : XP, niveaux, avatars, thèmes, profil
+//   - defi.js        : le défi du jour
+//   - reflexe.js     : Classique, Survie, Piège
+//   - minijeux.js    : Couleur piège, Chasse aux cibles, Mémoire flash
+//   - duel.js        : le duel jusqu'à 4 joueurs
+//
+//  Sommaire de ce fichier :
+//   1. Réglages et liste des jeux    7. Fin de partie (commune)
+//   2. Hasard                        8. Graphique
+//   3. Sauvegarde                    9. Copier pour Teams
+//   4. Sons                         10. Succès et notifications
+//   5. Effets visuels               11. Écran titre et menus
+//   6. Écrans, minuteurs, décompte  12. Clavier, démarrage, PWA
 // =====================================================
 "use strict";
 
 // =====================================================
-//  1. RÉGLAGES
+//  1. RÉGLAGES ET LISTE DES JEUX
 // =====================================================
-const MODES = {
-  classique: { nom: "Classique", icone: "🎯", manches: 5 },
-  survie:    { nom: "Survie",    icone: "🔥", manches: Infinity, limite: 400 },
-  piege:     { nom: "Piège",     icone: "🧊", manches: 5 },
+
+// Les rangs, du meilleur au moins bon (les mêmes pour tous les jeux)
+const RANGS = [
+  { emoji: "⚡", nom: "Éclair",  couleur: "#ffe14d" },
+  { emoji: "🐆", nom: "Guépard", couleur: "#ffb547" },
+  { emoji: "🐇", nom: "Lapin",   couleur: "#ff9ecd" },
+  { emoji: "🐢", nom: "Tortue",  couleur: "#7bd389" },
+];
+
+// Affiche des millisecondes en secondes : 12345 → "12,3 s"
+const secondes = (ms) => (ms / 1000).toFixed(1).replace(".", ",") + " s";
+const pluriel = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
+
+// La liste de tous les jeux solo.
+//  - rang.sens "bas"  : plus la valeur est petite, mieux c'est (des ms)
+//    rang.sens "haut" : plus la valeur est grande, mieux c'est (des points)
+//  - rang.seuils : valeurs à atteindre pour [Éclair, Guépard, Lapin]
+//  - record.sens : pareil, pour le record
+const JEUX = {
+  classique: {
+    nom: "Classique", icone: "🎯", desc: "5 manches, vise la meilleure moyenne",
+    regle: "Clique dès que l'écran devient VERT !",
+    rang: { sens: "bas", seuils: [250, 320, 420] }, record: { sens: "bas" },
+    format: (v) => v + " ms", ecart: (d) => d + " ms à gagner",
+  },
+  survie: {
+    nom: "Survie", icone: "🔥", desc: "Continue tant que tu restes sous 400 ms",
+    regle: "Reste sous 400 ms le plus longtemps possible !",
+    rang: { sens: "bas", seuils: [250, 320, 420] }, record: { sens: "haut" },
+    format: (v) => v + " ms", ecart: (d) => d + " ms à gagner",
+    formatRecord: (v) => pluriel(v, "manche"),
+  },
+  piege: {
+    nom: "Piège", icone: "🧊", desc: "Si l'écran devient bleu, ne clique PAS !",
+    regle: "Clique au VERT… mais jamais au BLEU !",
+    rang: { sens: "bas", seuils: [250, 320, 420] }, record: { sens: "bas" },
+    format: (v) => v + " ms", ecart: (d) => d + " ms à gagner",
+  },
+  couleur: {
+    nom: "Couleur piège", icone: "🌈", desc: "Clique si le mot ET sa couleur correspondent",
+    regle: "Clique seulement si le mot ET sa couleur correspondent !",
+    rang: { sens: "haut", seuils: [2000, 1800, 1500] }, record: { sens: "haut" },
+    format: (v) => v + " pts", ecart: (d) => pluriel(d, "point") + " de plus",
+  },
+  cibles: {
+    nom: "Chasse aux cibles", icone: "🏹", desc: "Touche 20 cibles le plus vite possible",
+    regle: "Touche les 20 cibles le plus vite possible !",
+    rang: { sens: "bas", seuils: [11000, 14000, 18000] }, record: { sens: "bas" },
+    format: (v) => secondes(v), ecart: (d) => secondes(d) + " à gagner",
+  },
+  memoire: {
+    nom: "Mémoire flash", icone: "🧠", desc: "Retiens une suite de couleurs qui s'allonge",
+    regle: "Regarde la suite de couleurs, puis refais-la !",
+    rang: { sens: "haut", seuils: [12, 9, 6] }, record: { sens: "haut" },
+    format: (v) => "suite de " + v, ecart: (d) => pluriel(d, "couleur") + " de plus",
+    formatRecord: (v) => pluriel(v, "couleur"),
+  },
 };
 
-const DELAI_MIN = 2000;        // attente minimum avant le vert (ms)
-const DELAI_MAX = 5000;        // attente maximum avant le vert (ms)
-const DUREE_PIEGE = 1000;      // combien de temps l'écran bleu reste affiché (ms)
-const CHANCE_PIEGE = 0.4;      // 40 % de chance d'avoir un piège (mode Piège)
-const MANCHES_POUR_RECORD = 3; // il faut au moins 3 manches réussies pour un record de moyenne
-const TEMPS_HUMAIN_MIN = 100;  // en dessous de 100 ms, c'est impossible : on a cliqué au hasard !
-
-// Les rangs, du plus rapide au plus lent ("max" = moyenne à ne pas dépasser)
-const RANGS = [
-  { max: 250,      emoji: "⚡", nom: "Éclair",  couleur: "#ffe14d" },
-  { max: 320,      emoji: "🐆", nom: "Guépard", couleur: "#ffb547" },
-  { max: 420,      emoji: "🐇", nom: "Lapin",   couleur: "#ff9ecd" },
-  { max: Infinity, emoji: "🐢", nom: "Tortue",  couleur: "#7bd389" },
-];
+// L'ordre des cartes sur l'écran titre
+const ORDRE_JEUX = ["classique", "survie", "piege", "couleur", "cibles", "memoire"];
 
 // Raccourci pour récupérer un élément de la page par son id
 const $ = (id) => document.getElementById(id);
 
-// Nombre aléatoire entre min et max
+// Nombre aléatoire entre min et max (pour le décor uniquement)
 const aleatoire = (min, max) => min + Math.random() * (max - min);
 
-// L'utilisateur préfère-t-il moins d'animations ? (réglage de l'ordinateur)
+// L'utilisateur préfère-t-il moins d'animations ? (réglage de l'appareil)
 const calme = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// Adresse du jeu (pour "Viens me battre")
+const URL_JEU = location.protocol.startsWith("http") ? location.origin + location.pathname : "";
+
+// Trouve le rang qui correspond à une valeur dans un jeu
+function rangPour(jeu, valeur) {
+  if (valeur === null || valeur === undefined) return RANGS[3];
+  const { sens, seuils } = JEUX[jeu].rang;
+  for (let i = 0; i < seuils.length; i++) {
+    if (sens === "bas" ? valeur < seuils[i] : valeur >= seuils[i]) return RANGS[i];
+  }
+  return RANGS[3];
+}
+
+// Écrit un record joliment
+function texteRecord(jeu, valeur) {
+  if (valeur === null || valeur === undefined) return "–";
+  const j = JEUX[jeu];
+  return j.formatRecord ? j.formatRecord(valeur) : j.format(valeur);
+}
+
 // =====================================================
-//  2. SAUVEGARDE (localStorage)
+//  2. HASARD
+//  Les jeux utilisent hasard() au lieu de Math.random().
+//  Pour le défi du jour, on le remplace par un hasard "à graine" :
+//  la même graine donne toujours la même suite de nombres,
+//  donc tout le monde a exactement le même défi !
+// =====================================================
+let hasard = Math.random;
+let graineActuelle = null; // null = partie normale
+
+const aleatoireJeu = (min, max) => min + hasard() * (max - min);
+
+// Générateur "mulberry32" : petit, rapide et toujours pareil pour une même graine
+function creerHasard(graine) {
+  let a = graine >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Transforme un texte (ex. une date) en nombre
+function graineTexte(texte) {
+  let h = 2166136261;
+  for (const lettre of texte) {
+    h ^= lettre.codePointAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// Au début de chaque manche, on repart d'une graine précise (défi seulement).
+// Ainsi, même si un joueur rate une manche, la suivante reste identique pour tous.
+function reglerHasard(numero) {
+  if (graineActuelle !== null) hasard = creerHasard(graineActuelle + numero * 7919);
+}
+
+// Mélange un tableau (avec le hasard du jeu)
+function melanger(tableau) {
+  for (let i = tableau.length - 1; i > 0; i--) {
+    const j = Math.floor(hasard() * (i + 1));
+    [tableau[i], tableau[j]] = [tableau[j], tableau[i]];
+  }
+  return tableau;
+}
+
+// =====================================================
+//  3. SAUVEGARDE (localStorage)
 //  Tout est rangé dans un seul objet, enregistré en JSON.
 // =====================================================
 const CLE_SAUVEGARDE = "reflexe-eclair-v2";
+const VERSION_SAUVEGARDE = 3;
 
 function chargerSauvegarde() {
   const defaut = {
+    version: VERSION_SAUVEGARDE,
     prenom: "",
-    son: true,
+    son: false,              // mode discret : son coupé par défaut
     parties: 0,
-    meilleurTemps: null,                                 // meilleur temps tous modes confondus
-    records: { classique: null, survie: null, piege: null },
-    succes: {},                                          // ex. { rapide300: true }
+    meilleurTemps: null,     // meilleur temps de réaction, tous modes confondus
+    records: { classique: null, survie: null, piege: null, couleur: null, cibles: null, memoire: null },
+    succes: {},              // ex. { rapide300: true }
+    joues: {},               // les jeux déjà essayés, ex. { cibles: true }
+    xp: 0,
+    avatar: "🙂",
+    theme: "nuit",
+    dernierRapide: null,     // dernier jeu de la partie rapide
+    defi: { dernierJour: null, serie: 0, meilleureSerie: 0, meilleur: null, jourMeilleur: null },
+    duel: { nombre: 4, noms: ["", "", "", ""], couleurs: [0, 1, 2, 3] },
   };
   try {
     const texte = localStorage.getItem(CLE_SAUVEGARDE);
     if (texte) {
       const lu = JSON.parse(texte);
-      return {
+      const s = {
         ...defaut,
         ...lu,
         records: { ...defaut.records, ...lu.records },
         succes: { ...lu.succes },
+        joues: { ...lu.joues },
+        defi: { ...defaut.defi, ...lu.defi },
+        duel: { ...defaut.duel, ...lu.duel },
       };
+      // Mise à jour d'une ancienne sauvegarde : on passe en mode discret
+      if (!lu.version || lu.version < 3) s.son = false;
+      s.version = VERSION_SAUVEGARDE;
+      return s;
     }
-    // Récupère le record de l'ancienne version du jeu, s'il existe
+    // Récupère le record de la toute première version du jeu, s'il existe
     const ancien = Number(localStorage.getItem("reflexe-eclair-record"));
     if (ancien > 0) defaut.meilleurTemps = ancien;
   } catch (erreur) {
@@ -88,7 +224,7 @@ function sauver() {
 const sauvegarde = chargerSauvegarde();
 
 // =====================================================
-//  3. SONS (générés avec la Web Audio API, sans fichier)
+//  4. SONS (générés avec la Web Audio API, sans fichier)
 // =====================================================
 let audio = null;
 
@@ -129,26 +265,29 @@ function melodie(frequences, ecart, options) {
 }
 
 const sons = {
-  clic:    () => note(660, 0.07, { type: "triangle", volume: 0.12 }),
-  bip:     () => note(520, 0.12, { type: "square", volume: 0.08 }),
-  partez:  () => note(1046, 0.3, { type: "square", volume: 0.1 }),
-  go:      () => note(880, 0.12, { type: "square", volume: 0.1 }),
-  piege:   () => note(300, 0.3, { type: "sine", volume: 0.2, glisse: 900 }),
-  rate:    () => note(200, 0.4, { type: "sawtooth", volume: 0.15, glisse: 70 }),
+  clic:      () => note(660, 0.07, { type: "triangle", volume: 0.12 }),
+  bip:       () => note(520, 0.12, { type: "square", volume: 0.08 }),
+  partez:    () => note(1046, 0.3, { type: "square", volume: 0.1 }),
+  go:        () => note(880, 0.12, { type: "square", volume: 0.1 }),
+  piege:     () => note(300, 0.3, { type: "sine", volume: 0.2, glisse: 900 }),
+  rate:      () => note(200, 0.4, { type: "sawtooth", volume: 0.15, glisse: 70 }),
+  petitRate: () => note(160, 0.15, { type: "sawtooth", volume: 0.08 }),
   // Plus on est rapide, plus le son est aigu !
   bravo: (temps) => {
     const base = temps < 250 ? 1046 : temps < 320 ? 880 : temps < 420 ? 740 : 587;
     note(base, 0.12, { type: "triangle" });
     note(base * 1.5, 0.2, { type: "triangle", delai: 0.08 });
   },
-  fin:     () => melodie([523, 659, 784, 1046], 0.12, { type: "triangle" }),
-  record:  () => melodie([523, 659, 784, 1046, 784, 1046, 1318], 0.1, { type: "square", volume: 0.09 }),
-  succes:  () => melodie([880, 1175, 1568], 0.08, { type: "sine" }),
-  tonnerre: () => note(90, 0.6, { type: "sawtooth", volume: 0.06, glisse: 40 }),
+  touche:    (n) => note(500 + n * 40, 0.08, { type: "triangle", volume: 0.12 }),
+  fin:       () => melodie([523, 659, 784, 1046], 0.12, { type: "triangle" }),
+  record:    () => melodie([523, 659, 784, 1046, 784, 1046, 1318], 0.1, { type: "square", volume: 0.09 }),
+  succes:    () => melodie([880, 1175, 1568], 0.08, { type: "sine" }),
+  niveau:    () => melodie([392, 523, 659, 784, 1046], 0.09, { type: "triangle", volume: 0.15 }),
+  tonnerre:  () => note(90, 0.6, { type: "sawtooth", volume: 0.06, glisse: 40 }),
 };
 
 // =====================================================
-//  4. EFFETS VISUELS : décor, éclairs, confettis, flash
+//  5. EFFETS VISUELS : décor, éclairs, confettis, flash
 // =====================================================
 const canvasFond = $("fond");
 const ctxFond = canvasFond.getContext("2d");
@@ -156,10 +295,11 @@ const canvasConfettis = $("confettis");
 const ctxConfettis = canvasConfettis.getContext("2d");
 let largeur = 0;
 let hauteur = 0;
+let couleurParticules = "#ffe98a"; // changée par le thème choisi
 
 // Ajuste la taille des canvas à la fenêtre (net aussi sur les écrans "retina")
 function redimensionner() {
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
   largeur = window.innerWidth;
   hauteur = window.innerHeight;
   [canvasFond, canvasConfettis].forEach((canvas) => {
@@ -185,9 +325,9 @@ for (let i = 0; i < (calme ? 15 : 45); i++) {
 
 // --- Éclairs dessinés dans le fond (sur l'écran titre) ---
 let eclairs = [];
-let prochainEclair = 1500;
+let prochainEclair = 2500;
 
-// Fabrique un éclair : une ligne en zigzag qui descend, avec parfois une branche
+// Fabrique un éclair : une ligne en zigzag qui descend, avec une branche
 function creerEclair() {
   const points = [];
   let x = aleatoire(largeur * 0.1, largeur * 0.9);
@@ -198,7 +338,6 @@ function creerEclair() {
     y += aleatoire(20, 50);
     points.push([x, y]);
   }
-  // Une branche qui part du milieu
   const milieu = points[Math.floor(points.length / 2)];
   const branche = [milieu];
   let bx = milieu[0];
@@ -222,18 +361,17 @@ function dessinerLigne(ctx, points) {
 function boucleFond(temps) {
   ctxFond.clearRect(0, 0, largeur, hauteur);
 
-  // Pas besoin de dessiner le décor pendant une partie (la zone colorée le cache)
-  if (ecranActuel !== "ecran-jeu") {
-    // Étincelles
+  // Pendant un jeu en plein écran, le décor est caché : on ne dessine rien
+  const ecran = $(ecranActuel);
+  if (!ecran || !ecran.classList.contains("plein")) {
     etincelles.forEach((e) => {
       e.y -= e.vitesse;
       if (e.y < -10) {
         e.y = hauteur + 10;
         e.x = Math.random() * largeur;
       }
-      const brillance = 0.4 + 0.4 * Math.sin(temps / 500 + e.phase);
-      ctxFond.globalAlpha = brillance;
-      ctxFond.fillStyle = "#ffe98a";
+      ctxFond.globalAlpha = 0.4 + 0.4 * Math.sin(temps / 500 + e.phase);
+      ctxFond.fillStyle = couleurParticules;
       ctxFond.beginPath();
       ctxFond.arc(e.x, e.y, e.rayon, 0, Math.PI * 2);
       ctxFond.fill();
@@ -243,7 +381,7 @@ function boucleFond(temps) {
     if (!calme && ecranActuel === "ecran-titre" && temps > prochainEclair) {
       creerEclair();
       flash();
-      prochainEclair = temps + aleatoire(4000, 9000);
+      prochainEclair = temps + aleatoire(5000, 10000);
     }
 
     // Dessin des éclairs, qui s'effacent petit à petit
@@ -266,14 +404,10 @@ function boucleFond(temps) {
 
   requestAnimationFrame(boucleFond);
 }
-requestAnimationFrame(boucleFond);
 
 // --- Flash blanc ---
 function flash() {
-  const element = $("flash");
-  element.classList.remove("actif");
-  void element.offsetWidth; // astuce : force le navigateur à relancer l'animation
-  element.classList.add("actif");
+  relancerAnimation($("flash"), "actif");
 }
 
 // --- Confettis ---
@@ -281,15 +415,16 @@ let confettis = [];
 let animationConfettis = null;
 const COULEURS_CONFETTIS = ["#ffd23f", "#ff5fa2", "#3ec5ff", "#6dffa6", "#ffffff", "#ff8a3d"];
 
-function lancerConfettis() {
-  for (let i = 0; i < 180; i++) {
+function lancerConfettis(couleurs = COULEURS_CONFETTIS) {
+  const nombre = calme ? 60 : 180;
+  for (let i = 0; i < nombre; i++) {
     confettis.push({
       x: largeur / 2 + aleatoire(-largeur * 0.15, largeur * 0.15),
       y: hauteur * 0.35,
       vx: aleatoire(-9, 9),
       vy: aleatoire(-17, -5),
       taille: aleatoire(6, 12),
-      couleur: COULEURS_CONFETTIS[Math.floor(Math.random() * COULEURS_CONFETTIS.length)],
+      couleur: couleurs[Math.floor(Math.random() * couleurs.length)],
       angle: Math.random() * Math.PI,
       rotation: aleatoire(-0.3, 0.3),
     });
@@ -313,7 +448,6 @@ function boucleConfettis() {
     ctxConfettis.fillRect(-c.taille / 2, -c.taille / 4, c.taille, (c.taille / 2) * Math.cos(c.angle * 3));
     ctxConfettis.restore();
   });
-  // On enlève ceux qui sont tombés hors de l'écran
   confettis = confettis.filter((c) => c.y < hauteur + 30);
 
   if (confettis.length > 0) {
@@ -324,53 +458,48 @@ function boucleConfettis() {
   }
 }
 
+// --- Relance une animation CSS sur un élément ---
+function relancerAnimation(element, classe) {
+  element.classList.remove(classe);
+  void element.offsetWidth; // astuce : force le navigateur à "oublier" l'animation
+  element.classList.add(classe);
+}
+
 // --- Secousse de l'écran (+ vibration du téléphone si possible) ---
 function secouer(element) {
-  if (!calme) {
-    element.classList.remove("secousse");
-    void element.offsetWidth;
-    element.classList.add("secousse");
-  }
+  if (!calme) relancerAnimation(element, "secousse");
   if (navigator.vibrate) navigator.vibrate([90, 50, 90]);
 }
 
 // --- Petit "pop" sur un texte ---
 function pop(element) {
-  element.classList.remove("pop");
-  void element.offsetWidth;
-  element.classList.add("pop");
+  relancerAnimation(element, "pop");
 }
 
 // =====================================================
-//  5. ÉCRANS
+//  6. ÉCRANS, MINUTEURS, DÉCOMPTE
 // =====================================================
 let ecranActuel = "ecran-titre";
 
 function afficherEcran(id) {
   document.querySelectorAll(".ecran").forEach((ecran) => {
-    ecran.classList.toggle("actif", ecran.id === id);
+    const actif = ecran.id === id;
+    ecran.classList.toggle("actif", actif);
+    ecran.setAttribute("aria-hidden", actif ? "false" : "true");
   });
   ecranActuel = id;
-  // Remonte en haut de l'écran (utile sur mobile)
-  $(id).scrollTop = 0;
+  // Pendant le duel, on cache le bouton son (un joueur pourrait le toucher par accident)
+  document.body.classList.toggle("en-duel", id === "ecran-duel");
+  const ecran = $(id);
+  // Pendant un jeu, les notifications sont cachées (elles gêneraient)
+  const enJeu = ecran.classList.contains("plein");
+  document.body.classList.toggle("en-jeu", enJeu);
+  if (enJeu) $("toasts").innerHTML = "";
+  ecran.scrollTop = 0;
+  // On place le "focus" sur le nouvel écran : utile au clavier et aux lecteurs d'écran,
+  // et ça évite qu'Espace "clique" un bouton de l'écran précédent.
+  ecran.focus({ preventScroll: true });
 }
-
-// =====================================================
-//  6. DÉROULEMENT DU JEU
-// =====================================================
-
-// Éléments de l'écran de jeu
-const zoneJeu = $("zone-jeu");
-const infoMode = $("info-mode");
-const infoManche = $("info-manche");
-const messageJeu = $("message-jeu");
-const detailJeu = $("detail-jeu");
-const listeTemps = $("liste-temps");
-
-let modeChoisi = "classique";
-let partie = null;     // infos de la partie en cours
-let etat = "repos";    // "compte", "attente", "piege", "go", "pause", "suspendu", "repos"
-let heureDuVert = 0;   // moment exact où l'écran est devenu vert
 
 // --- Gestion des minuteurs ---
 // On garde la liste de tous les setTimeout du jeu, pour pouvoir
@@ -390,367 +519,223 @@ function annulerMinuteurs() {
   minuteurs = [];
 }
 
-// Change la couleur de la zone (compte, attente, go, piege, resultat, rate)
-function changerCouleur(classe) {
-  zoneJeu.className = "zone " + classe;
-}
+// --- Le jeu en cours ---
+// Chaque jeu, quand il démarre, remplit cet objet :
+//   touche(evenement) : ce qu'il fait quand on appuie sur une touche
+//   nettoyer()        : ce qu'il faut ranger si on quitte en cours de route
+let jeuEnCours = null;
 
-// Écrit le gros message et la petite ligne en dessous
-function afficherMessage(gros, petit, avecPop = true) {
-  messageJeu.textContent = gros;
-  detailJeu.textContent = petit;
-  if (avecPop) pop(messageJeu);
-}
-
-// Met à jour "Manche 2 / 5" ou "Série : 3"
-function majInfoManche() {
-  const numero = partie.manches.length + 1;
-  if (partie.mode === "survie") {
-    const reussies = partie.manches.filter((m) => m.echec === null).length;
-    infoManche.textContent = "Série : " + reussies;
-  } else {
-    infoManche.textContent = "Manche " + Math.min(numero, MODES[partie.mode].manches) + " / " + MODES[partie.mode].manches;
-  }
-}
-
-// --- Démarrer une partie ---
-function demarrerPartie() {
-  const champ = $("champ-prenom");
-  const prenom = champ.value.trim();
-  if (prenom === "") {
-    champ.classList.remove("erreur");
-    void champ.offsetWidth;
-    champ.classList.add("erreur");
-    champ.placeholder = "Écris ton prénom ici 🙂";
-    champ.focus();
-    sons.rate();
-    return;
-  }
-  sauvegarde.prenom = prenom;
-  sauver();
-  sons.clic();
-
-  // Nouvelle partie : tout à zéro
+// Quitter le jeu en cours (bouton ✕ ou touche Échap)
+function quitterJeu() {
   annulerMinuteurs();
-  partie = {
-    mode: modeChoisi,
-    prenom: prenom,
-    manches: [],      // chaque manche : { temps: nombre ou null, echec: null / "tot" / "piege" / "anticipe" / "lent" }
-    piegesVus: 0,     // nombre d'écrans bleus vus (mode Piège)
-    piegesManche: 0,  // écrans bleus dans la manche en cours
-  };
-  listeTemps.innerHTML = "";
-  infoMode.textContent = MODES[modeChoisi].icone + " " + MODES[modeChoisi].nom;
-  majInfoManche();
-
-  if (document.activeElement) document.activeElement.blur(); // évite qu'Espace "clique" un bouton
-  afficherEcran("ecran-jeu");
-  compteARebours(3);
-}
-
-// --- Compte à rebours 3, 2, 1, Partez ! ---
-function compteARebours(nombre) {
-  etat = "compte";
-  changerCouleur("compte");
-  if (nombre > 0) {
-    afficherMessage(nombre, "Prépare-toi…");
-    sons.bip();
-    plusTard(() => compteARebours(nombre - 1), 800);
-  } else {
-    afficherMessage("Partez !", "");
-    sons.partez();
-    plusTard(lancerManche, 700);
-  }
-}
-
-// --- Une nouvelle manche : rouge, puis vert (ou bleu en mode Piège) ---
-function lancerManche() {
-  etat = "attente";
-  partie.piegesManche = 0;
-  changerCouleur("attente");
-  majInfoManche();
-  const conseil = partie.mode === "piege" ? "Clique au VERT… mais jamais au BLEU !" : "Ne clique pas encore !";
-  afficherMessage("Attends…", conseil, false);
-  planifierSuite(aleatoire(DELAI_MIN, DELAI_MAX));
-}
-
-// Après le délai : soit un piège bleu, soit le vert
-function planifierSuite(delai) {
-  plusTard(() => {
-    const piegePossible = partie.mode === "piege" && partie.piegesManche < 2;
-    if (piegePossible && Math.random() < CHANCE_PIEGE) {
-      montrerPiege();
-    } else {
-      passerAuVert();
-    }
-  }, delai);
-}
-
-// Écran bleu : il ne faut PAS cliquer !
-function montrerPiege() {
-  etat = "piege";
-  partie.piegesManche++;
-  partie.piegesVus++;
-  changerCouleur("piege");
-  afficherMessage("🚫 PIÈGE", "Ne clique surtout pas !");
-  sons.piege();
-  // Si on a résisté : retour au rouge, puis on attend encore un peu
-  plusTard(() => {
-    etat = "attente";
-    changerCouleur("attente");
-    afficherMessage("Attends…", "Bien résisté ! 😎", false);
-    planifierSuite(aleatoire(1000, 2500));
-  }, DUREE_PIEGE);
-}
-
-// L'écran devient vert : c'est le moment de cliquer !
-function passerAuVert() {
-  etat = "go";
-  changerCouleur("go");
-  afficherMessage("CLIQUE !", "", false);
-  heureDuVert = performance.now();
-  sons.go();
-}
-
-// --- Le joueur a cliqué, touché l'écran ou appuyé sur Espace ---
-function reaction() {
-  if (etat === "attente") {
-    finManche(null, "tot");
-  } else if (etat === "piege") {
-    finManche(null, "piege");
-  } else if (etat === "go") {
-    finManche(Math.round(performance.now() - heureDuVert), null);
-  } else if (etat === "suspendu") {
-    lancerManche(); // reprise après une pause
-  }
-  // Dans les autres états (compte à rebours, entre deux manches), on ignore le clic
-}
-
-// Petit commentaire selon le temps
-function commentaire(temps) {
-  if (temps < 200) return "Incroyable ! 🤯";
-  if (temps < 250) return "Foudroyant ! ⚡";
-  if (temps < 320) return "Super rapide ! 🐆";
-  if (temps < 420) return "Pas mal ! 🐇";
-  return "Tu peux faire mieux ! 🐢";
-}
-
-// --- Fin d'une manche ---
-function finManche(temps, echec) {
-  annulerMinuteurs();
-  etat = "pause";
-
-  // Moins de 100 ms : personne n'est aussi rapide, c'est un clic "au hasard"
-  if (echec === null && temps < TEMPS_HUMAIN_MIN) {
-    echec = "anticipe";
-  }
-  // En Survie, un temps de 400 ms ou plus fait perdre
-  if (echec === null && partie.mode === "survie" && temps >= MODES.survie.limite) {
-    echec = "lent";
-  }
-  partie.manches.push({ temps: temps, echec: echec });
-
-  // Affichage du résultat de la manche
-  if (echec === "tot") {
-    changerCouleur("rate");
-    afficherMessage("Trop tôt ! 😅", "Manche ratée…");
-  } else if (echec === "piege") {
-    changerCouleur("rate");
-    afficherMessage("Piégé ! 🙈", "Il ne fallait pas cliquer sur le bleu…");
-  } else if (echec === "anticipe") {
-    changerCouleur("rate");
-    afficherMessage("Anticipé ! 🔮", temps + " ms : trop rapide pour être vrai, tu as deviné !");
-  } else if (echec === "lent") {
-    changerCouleur("rate");
-    afficherMessage(temps + " ms", "Trop lent ! La limite est 400 ms 🐌");
-  } else {
-    changerCouleur("resultat");
-    afficherMessage(temps + " ms", commentaire(temps));
-    sons.bravo(temps);
-  }
-  if (echec !== null) {
-    sons.rate();
-    secouer($("ecran-jeu"));
-  }
-
-  // Étiquette dans la liste en bas
-  const etiquette = document.createElement("li");
-  const numero = partie.manches.length;
-  if (temps === null) {
-    etiquette.textContent = numero + ". ✗";
-    etiquette.classList.add("rate");
-  } else {
-    etiquette.textContent = numero + ". " + temps + " ms";
-    if (echec) etiquette.classList.add("rate");
-  }
-  listeTemps.appendChild(etiquette);
-  // En Survie, la liste peut devenir longue : on ne garde que les 12 dernières
-  while (listeTemps.children.length > 12) listeTemps.removeChild(listeTemps.firstChild);
-
-  if (partie.mode === "survie") majInfoManche();
-
-  // Partie terminée ?
-  const terminee = partie.mode === "survie"
-    ? echec !== null
-    : partie.manches.length >= MODES[partie.mode].manches;
-
-  if (terminee) {
-    plusTard(finDePartie, 1600);
-  } else {
-    plusTard(lancerManche, 1300);
-  }
-}
-
-// --- Quitter la partie en cours ---
-function quitterPartie() {
-  annulerMinuteurs();
-  etat = "repos";
-  partie = null;
+  cacherDecompte();
+  if (jeuEnCours && jeuEnCours.nettoyer) jeuEnCours.nettoyer();
+  jeuEnCours = null;
+  graineActuelle = null;
+  hasard = Math.random;
   sons.clic();
   allerAuMenu();
 }
 
-// --- Si on change d'onglet pendant une manche, on met en pause ---
-document.addEventListener("visibilitychange", () => {
-  const enCours = ["compte", "attente", "piege", "go"].includes(etat);
-  if (document.hidden && partie && enCours) {
-    annulerMinuteurs();
-    etat = "suspendu";
-    changerCouleur("compte");
-    afficherMessage("Pause ⏸️", "Clique ou appuie sur Espace pour reprendre", false);
-  }
-});
-
-// =====================================================
-//  7. FIN DE PARTIE + GRAPHIQUE
-// =====================================================
-let texteScore = ""; // texte à copier pour Teams
-
-function trouverRang(moyenne) {
-  if (moyenne === null) return RANGS[RANGS.length - 1];
-  return RANGS.find((rang) => moyenne < rang.max);
+// --- Décompte 3, 2, 1, Partez ! (commun à tous les jeux) ---
+function decompte(infos, suite) {
+  const boite = $("compte");
+  $("compte-titre").textContent = infos.titre || "";
+  $("compte-regle").textContent = infos.regle || "";
+  boite.classList.add("visible");
+  let n = 3;
+  const etape = () => {
+    const nombre = $("compte-nombre");
+    if (n > 0) {
+      nombre.textContent = n;
+      sons.bip();
+      n--;
+      pop(nombre);
+      plusTard(etape, 800);
+    } else {
+      nombre.textContent = "Partez !";
+      pop(nombre);
+      sons.partez();
+      plusTard(() => {
+        cacherDecompte();
+        suite();
+      }, 550);
+    }
+  };
+  etape();
 }
 
-// Affichage d'un record selon le mode
-function texteRecord(mode, valeur) {
-  if (valeur === null || valeur === undefined) return "–";
-  if (mode === "survie") return valeur + (valeur > 1 ? " manches" : " manche");
-  return valeur + " ms";
+function cacherDecompte() {
+  $("compte").classList.remove("visible");
 }
 
-function finDePartie() {
-  etat = "repos";
-  const mode = partie.mode;
-  const manches = partie.manches;
-
-  // Les temps des manches réussies seulement
-  const reussis = manches.filter((m) => m.echec === null).map((m) => m.temps);
-  let moyenne = null;
-  let meilleur = null;
-  if (reussis.length > 0) {
-    moyenne = Math.round(reussis.reduce((total, t) => total + t, 0) / reussis.length);
-    meilleur = Math.min(...reussis);
+// --- Lancer un jeu solo ---
+// options.defi = true pour jouer le défi du jour
+function lancerJeu(jeu, options = {}) {
+  // Il faut un prénom pour jouer (pour le score à partager)
+  if (!sauvegarde.prenom) {
+    demanderPrenom(() => lancerJeu(jeu, options));
+    return;
   }
+  sons.clic();
+  annulerMinuteurs();
+
+  // Défi du jour : hasard identique pour tout le monde
+  if (options.defi) {
+    graineActuelle = defiDuJour().graine;
+    hasard = creerHasard(graineActuelle);
+  } else {
+    graineActuelle = null;
+    hasard = Math.random;
+  }
+
+  const parametres = { defi: !!options.defi };
+  if (jeu === "classique" || jeu === "survie" || jeu === "piege") demarrerReflexe(jeu, parametres);
+  else if (jeu === "couleur") demarrerCouleur(parametres);
+  else if (jeu === "cibles") demarrerCibles(parametres);
+  else if (jeu === "memoire") demarrerMemoire(parametres);
+}
+
+// --- Partie rapide : un jeu court au hasard (jamais deux fois le même de suite) ---
+const JEUX_RAPIDES = ["classique", "piege", "couleur", "cibles"];
+
+function partieRapide() {
+  const choix = JEUX_RAPIDES.filter((j) => j !== sauvegarde.dernierRapide);
+  const jeu = choix[Math.floor(Math.random() * choix.length)];
+  sauvegarde.dernierRapide = jeu;
+  sauver();
+  lancerJeu(jeu);
+}
+
+// =====================================================
+//  7. FIN DE PARTIE (commune à tous les jeux solo)
+//
+//  Chaque jeu appelle terminerPartie(resultat) avec un objet :
+//   jeu          : "classique", "couleur"…
+//   titre        : ex. "Bravo Léa !"
+//   valeurRang   : la valeur qui donne le rang (ms, points…) ou null
+//   eligibleRang : false si la partie est trop courte pour compter
+//   scoreRecord  : la valeur à comparer au record, ou null
+//   indice       : petit message si le record ne pouvait pas compter
+//   stats        : deux cases [{ label, valeur }, { label, valeur }]
+//   graphique    : { titre, barres, moyenne, reperes, legende, max }
+//   lignesTeams  : les lignes propres au jeu pour le texte à copier
+//   infos        : détails utilisés par les succès
+//   defi         : true si c'était le défi du jour
+// =====================================================
+let texteScore = "";      // texte à copier pour Teams
+let relancer = null;      // ce que fait le bouton "Rejouer"
+
+function terminerPartie(r) {
+  annulerMinuteurs();
+  jeuEnCours = null;
+  graineActuelle = null;
+  hasard = Math.random;
+
+  const jeu = JEUX[r.jeu];
+  relancer = () => lancerJeu(r.jeu, { defi: r.defi });
 
   // --- Statistiques générales ---
   sauvegarde.parties++;
+  sauvegarde.joues[r.jeu] = true;
+  const meilleur = r.infos && typeof r.infos.meilleur === "number" ? r.infos.meilleur : null;
   if (meilleur !== null && (sauvegarde.meilleurTemps === null || meilleur < sauvegarde.meilleurTemps)) {
     sauvegarde.meilleurTemps = meilleur;
   }
 
-  // --- Record du mode ---
-  // Survie : le plus de manches réussies. Autres modes : la plus petite moyenne.
-  const ancienRecord = sauvegarde.records[mode];
+  // --- Record du jeu ---
+  const ancienRecord = sauvegarde.records[r.jeu];
   let recordBattu = false;
-  if (mode === "survie") {
-    if (reussis.length > 0 && (ancienRecord === null || reussis.length > ancienRecord)) {
-      sauvegarde.records.survie = reussis.length;
-      recordBattu = true;
-    }
-  } else if (reussis.length >= MANCHES_POUR_RECORD) {
-    if (ancienRecord === null || moyenne < ancienRecord) {
-      sauvegarde.records[mode] = moyenne;
+  if (r.scoreRecord !== null && r.scoreRecord !== undefined) {
+    const mieux = ancienRecord === null ||
+      (jeu.record.sens === "bas" ? r.scoreRecord < ancienRecord : r.scoreRecord > ancienRecord);
+    if (mieux) {
+      sauvegarde.records[r.jeu] = r.scoreRecord;
       recordBattu = true;
     }
   }
 
-  // --- Succès ---
-  const nouveauxSucces = verifierSucces({ mode, manches, reussis, moyenne, meilleur, piegesVus: partie.piegesVus });
+  // --- Rang ---
+  const rang = rangPour(r.jeu, r.valeurRang);
+
+  // --- Défi du jour ---
+  const infoDefi = r.defi ? enregistrerDefi(r) : null;
+
+  // --- XP et succès ---
+  const niveauAvant = infosNiveau(sauvegarde.xp);
+  const gains = calculerGainsXp(r, rang, recordBattu, infoDefi);
+  sauvegarde.xp += gains.reduce((total, g) => total + g.xp, 0);
+
+  const infosSucces = { ...r.infos, jeu: r.jeu, rang, eligibleRang: r.eligibleRang !== false };
+  const nouveauxSucces = verifierSuccesEtXp(infosSucces, gains);
   sauver();
 
-  // --- Rang ---
-  const rang = trouverRang(moyenne);
+  // --- Affichage ---
   const ecranFin = $("ecran-fin");
   ecranFin.style.setProperty("--couleur-rang", rang.couleur);
   $("badge-emoji").textContent = rang.emoji;
   $("badge-nom").textContent = rang.nom;
+  $("titre-fin").textContent = r.titre;
+  $("etiquette-defi").hidden = !r.defi;
 
-  // Titre
-  let titre;
-  if (reussis.length === 0) titre = "Aïe, " + partie.prenom + "… 😬";
-  else if (mode === "survie") titre = "Série de " + reussis.length + " !";
-  else titre = "Bravo " + partie.prenom + " !";
-  $("titre-fin").textContent = titre;
-
-  // Conseil : combien de ms pour le rang suivant ?
+  // Conseil : combien manque-t-il pour le rang suivant ?
   const index = RANGS.indexOf(rang);
   let conseil;
-  if (moyenne === null) {
-    conseil = "Aucune manche réussie… on retente ? 💪";
+  if (r.valeurRang === null || r.valeurRang === undefined) {
+    conseil = "Pas de score cette fois… on retente ? 💪";
   } else if (index === 0) {
     conseil = "Le rang ultime ! Tu es plus rapide que la foudre ⚡";
   } else {
     const suivant = RANGS[index - 1];
-    conseil = "Encore " + (moyenne - suivant.max + 1) + " ms à gagner pour devenir " + suivant.emoji + " " + suivant.nom + " !";
+    const seuil = jeu.rang.seuils[index - 1];
+    const ecart = jeu.rang.sens === "bas" ? r.valeurRang - seuil + 1 : seuil - r.valeurRang;
+    conseil = "Encore " + jeu.ecart(ecart) + " pour devenir " + suivant.emoji + " " + suivant.nom + " !";
   }
   $("conseil").textContent = conseil;
 
   // Statistiques
-  if (mode === "survie") {
-    $("stat1-label").textContent = "Série";
-    $("stat1").textContent = reussis.length;
-    $("stat2-label").textContent = "Moyenne";
-    $("stat2").textContent = moyenne !== null ? moyenne + " ms" : "–";
-  } else {
-    $("stat1-label").textContent = "Moyenne";
-    $("stat1").textContent = moyenne !== null ? moyenne + " ms" : "–";
-    $("stat2-label").textContent = "Meilleur temps";
-    $("stat2").textContent = meilleur !== null ? meilleur + " ms" : "–";
-  }
-  // Dans la petite case, on écrit "9" plutôt que "9 manches" (le titre de la case suffit)
-  const record = sauvegarde.records[mode];
-  $("stat-record").textContent = mode === "survie" && record !== null ? record : texteRecord(mode, record);
+  $("stat1-label").textContent = r.stats[0].label;
+  $("stat1").textContent = r.stats[0].valeur;
+  $("stat2-label").textContent = r.stats[1].label;
+  $("stat2").textContent = r.stats[1].valeur;
+  const record = sauvegarde.records[r.jeu];
+  // En Survie / Mémoire, la case affiche juste le nombre (le titre "Record" suffit)
+  $("stat-record").textContent = record === null ? "–" : jeu.formatRecord ? record : jeu.format(record);
 
-  let messageRecord = "";
-  if (recordBattu) {
-    messageRecord = "🎉 Nouveau record ! 🎉";
-  } else if (mode !== "survie" && reussis.length < MANCHES_POUR_RECORD) {
-    messageRecord = "(Réussis au moins " + MANCHES_POUR_RECORD + " manches pour battre ton record)";
-  }
-  $("nouveau-record").textContent = messageRecord;
-  $("nouveau-record").classList.toggle("indice", !recordBattu); // style plus discret pour l'indice
+  const messageRecord = $("nouveau-record");
+  if (recordBattu) messageRecord.textContent = "🎉 Nouveau record ! 🎉";
+  else messageRecord.textContent = r.indice || "";
+  messageRecord.classList.toggle("indice", !recordBattu);
   $("message-copie").textContent = "";
 
-  dessinerGraphique(manches, moyenne, mode);
+  afficherXp(gains, niveauAvant);
+
+  if (r.graphique) {
+    $("bloc-graphique").hidden = false;
+    $("graphique-titre").textContent = r.graphique.titre;
+    dessinerGraphique(r.graphique);
+  } else {
+    $("bloc-graphique").hidden = true;
+  }
 
   // --- Texte pour Teams ---
-  const tempsListe = manches.map((m) => (m.temps === null ? "✗" : m.temps)).join(" · ");
-  const lignes = [
-    "⚡ Réflexe Éclair — " + partie.prenom,
-    "Mode : " + MODES[mode].icone + " " + MODES[mode].nom,
-    "Rang : " + rang.emoji + " " + rang.nom,
-  ];
-  if (mode === "survie") lignes.push("Série : " + reussis.length + " manche" + (reussis.length > 1 ? "s" : "") + " sous 400 ms");
-  lignes.push("Moyenne : " + (moyenne !== null ? moyenne + " ms" : "–") + " · Meilleur : " + (meilleur !== null ? meilleur + " ms" : "–"));
-  lignes.push("Mes temps : " + tempsListe);
+  const prenom = sauvegarde.prenom;
+  const lignes = [];
+  if (r.defi) {
+    lignes.push("📅 Défi Réflexe Éclair du " + dateCourte() + " — " + prenom);
+  } else {
+    lignes.push("⚡ Réflexe Éclair — " + prenom + " (niveau " + infosNiveau(sauvegarde.xp).niveau + ")");
+  }
+  lignes.push("Jeu : " + jeu.icone + " " + jeu.nom);
+  lignes.push("Rang : " + rang.emoji + " " + rang.nom);
+  lignes.push(...r.lignesTeams);
   if (recordBattu) lignes.push("🎉 Nouveau record perso !");
-  if (location.protocol.startsWith("http")) lignes.push("👉 Viens me battre : " + location.origin + location.pathname);
+  if (infoDefi) lignes.push("🔥 " + pluriel(infoDefi.serie, "jour") + " d'affilée");
+  if (URL_JEU) lignes.push((r.defi ? "👉 À toi de jouer : " : "👉 Viens me battre : ") + URL_JEU);
   texteScore = lignes.join("\n");
 
   // --- Affichage, avec effets ---
-  ecranFin.classList.remove("ecran-fin-actif");
-  void ecranFin.offsetWidth;
-  ecranFin.classList.add("ecran-fin-actif"); // relance l'animation du badge
+  relancerAnimation(ecranFin, "ecran-fin-actif"); // relance l'animation du badge
   afficherEcran("ecran-fin");
 
   if (recordBattu) {
@@ -760,50 +745,59 @@ function finDePartie() {
   } else {
     sons.fin();
   }
-  afficherNotifications(nouveauxSucces);
+  nouveauxSucces.forEach((s) => notifier(s.icone, "Succès débloqué ! +" + XP_SUCCES + " XP", s.nom, true));
+  annoncerNiveaux(niveauAvant.niveau, infosNiveau(sauvegarde.xp).niveau);
 }
 
-// Dessine le graphique en barres des temps de chaque manche (en SVG)
-function dessinerGraphique(manches, moyenne, mode) {
+// Vérifie les succès, ajoute leurs XP, et recommence
+// (car les XP gagnés peuvent débloquer un succès de niveau !)
+function verifierSuccesEtXp(infos, gains) {
+  const tous = [];
+  for (let tour = 0; tour < 5; tour++) {
+    const nouveaux = verifierSucces(infos);
+    if (nouveaux.length === 0) break;
+    tous.push(...nouveaux);
+    sauvegarde.xp += nouveaux.length * XP_SUCCES;
+  }
+  if (gains && tous.length > 0) {
+    gains.push({ label: tous.length + " succès", xp: tous.length * XP_SUCCES });
+  }
+  return tous;
+}
+
+// =====================================================
+//  8. GRAPHIQUE EN BARRES (dessiné en SVG)
+//  config.barres : [{ valeur (hauteur) ou null, etiquette, couleur }]
+// =====================================================
+function dessinerGraphique(config) {
   const L = 600;          // largeur du dessin
   const H = 200;          // hauteur de la zone des barres
   const haut = 24;        // place au-dessus pour les nombres
-  const n = manches.length;
-  const max = Math.max(500, ...manches.map((m) => m.temps || 0));
+  const barres = config.barres;
+  const n = Math.max(1, barres.length);
+  const max = Math.max(config.max || 500, ...barres.map((b) => b.valeur || 0));
   const colonne = L / n;
   const largeurBarre = Math.min(70, colonne * 0.65);
   const avecNombres = n <= 12;
-  const echelle = (t) => (t / max) * H;
+  const echelle = (v) => (v / max) * H;
 
-  let svg = '<svg viewBox="0 -' + haut + " " + L + " " + (H + haut + 26) + '" role="img" aria-label="Graphique des temps">';
+  let svg = '<svg viewBox="0 -' + haut + " " + L + " " + (H + haut + 26) + '" role="img" aria-label="' + config.titre + '">';
 
-  // Lignes repères (250 ms = Éclair, 400 ms = limite Survie)
-  const reperes = mode === "survie" ? [250, 400] : [250];
-  reperes.forEach((valeur) => {
+  // Lignes repères en pointillés
+  (config.reperes || []).forEach((valeur) => {
     const y = H - echelle(valeur);
     svg += '<line x1="0" x2="' + L + '" y1="' + y + '" y2="' + y + '" stroke="#ffffff55" stroke-dasharray="6 6"/>';
   });
 
-  manches.forEach((m, i) => {
+  barres.forEach((b, i) => {
     const centre = colonne * i + colonne / 2;
     const x = centre - largeurBarre / 2;
-    let couleur;
-    let hauteurBarre;
-    let etiquette;
-    if (m.temps === null) {
-      couleur = "#ff5a6e";
-      hauteurBarre = 14;
-      etiquette = "✗";
-    } else {
-      couleur = m.echec ? "#ff5a6e" : trouverRang(m.temps).couleur;
-      hauteurBarre = Math.max(6, echelle(m.temps));
-      etiquette = m.temps;
-    }
+    const hauteurBarre = b.valeur === null ? 14 : Math.max(6, echelle(b.valeur));
     const y = H - hauteurBarre;
-    svg += '<rect class="barre" style="animation-delay:' + (0.3 + i * 0.08) + 's" x="' + x + '" y="' + y +
-      '" width="' + largeurBarre + '" height="' + hauteurBarre + '" rx="8" fill="' + couleur + '"/>';
+    svg += '<rect class="barre" style="animation-delay:' + (0.3 + i * 0.05) + 's" x="' + x + '" y="' + y +
+      '" width="' + largeurBarre + '" height="' + hauteurBarre + '" rx="' + Math.min(8, largeurBarre / 3) + '" fill="' + b.couleur + '"/>';
     if (avecNombres) {
-      svg += '<text x="' + centre + '" y="' + (y - 7) + '" fill="white" font-size="17" font-weight="800" text-anchor="middle">' + etiquette + "</text>";
+      svg += '<text x="' + centre + '" y="' + (y - 7) + '" fill="white" font-size="17" font-weight="800" text-anchor="middle">' + b.etiquette + "</text>";
     }
     if (n <= 20 || i % 5 === 4) {
       svg += '<text x="' + centre + '" y="' + (H + 20) + '" fill="#ffffffaa" font-size="14" text-anchor="middle">' + (i + 1) + "</text>";
@@ -811,36 +805,23 @@ function dessinerGraphique(manches, moyenne, mode) {
   });
 
   // Ligne de la moyenne
-  if (moyenne !== null) {
-    const y = H - echelle(moyenne);
+  const avecMoyenne = config.moyenne !== null && config.moyenne !== undefined;
+  if (avecMoyenne) {
+    const y = H - echelle(config.moyenne);
     svg += '<line x1="0" x2="' + L + '" y1="' + y + '" y2="' + y + '" stroke="#ffd23f" stroke-width="3"/>';
   }
 
   svg += "</svg>";
   $("graphique").innerHTML = svg;
-
-  // Légende sous le graphique
-  let legende = "";
-  if (moyenne !== null) legende += '<span class="leg-moyenne">━ moyenne ' + moyenne + " ms</span>";
-  legende += "<span>┅ 250 ms (rang Éclair)</span>";
-  if (mode === "survie") legende += "<span>┅ 400 ms (limite Survie)</span>";
-  $("legende").innerHTML = legende;
+  $("legende").innerHTML = (config.legende || []).map((texte, i) =>
+    "<span" + (i === 0 && avecMoyenne ? ' class="leg-moyenne"' : "") + ">" + texte + "</span>").join("");
 }
 
-// Copie le score dans le presse-papiers
-function copierScore() {
-  const message = $("message-copie");
-  copierTexte(texteScore)
-    .then(() => {
-      message.textContent = "✅ Copié ! Colle-le dans Teams avec Ctrl+V (ou Cmd+V)";
-      sons.succes();
-    })
-    .catch(() => {
-      message.textContent = "😕 La copie n'a pas marché, réessaie.";
-    });
-}
+// =====================================================
+//  9. COPIER POUR TEAMS
+// =====================================================
 
-// Copie un texte : méthode moderne, avec une méthode de secours pour les vieux navigateurs
+// Copie un texte : méthode moderne, avec une méthode de secours
 function copierTexte(texte) {
   const secours = () => new Promise((ok, pasOk) => {
     const zone = document.createElement("textarea");
@@ -862,40 +843,79 @@ function copierTexte(texte) {
   return secours();
 }
 
+// Copie un texte et affiche le résultat dans un paragraphe
+function copierEtDire(texte, idMessage) {
+  copierTexte(texte)
+    .then(() => {
+      $(idMessage).textContent = "✅ Copié ! Colle-le dans Teams avec Ctrl+V (ou Cmd+V)";
+      sons.succes();
+    })
+    .catch(() => {
+      $(idMessage).textContent = "😕 La copie n'a pas marché, réessaie.";
+    });
+}
+
 // =====================================================
-//  8. SUCCÈS À DÉBLOQUER
+//  10. SUCCÈS ET NOTIFICATIONS
 //  Chaque succès a un test : une fonction qui reçoit
 //  les infos de la partie et répond vrai ou faux.
 // =====================================================
+const XP_SUCCES = 30;
+
 const SUCCES = [
-  { id: "debut",     icone: "👟", nom: "Premier pas",   desc: "Termine ta première partie",
+  { id: "debut",     icone: "👟", nom: "Premier pas",     desc: "Termine ta première partie",
     test: () => true },
-  { id: "rapide300", icone: "🚀", nom: "Fusée",         desc: "Un temps sous 300 ms",
-    test: (p) => p.meilleur !== null && p.meilleur < 300 },
-  { id: "rapide200", icone: "💥", nom: "Supersonique",  desc: "Un temps sous 200 ms",
-    test: (p) => p.meilleur !== null && p.meilleur < 200 },
-  { id: "sansfaute", icone: "🎯", nom: "Sans faute",    desc: "Mode Classique : 5 manches sur 5",
-    test: (p) => p.mode === "classique" && p.reussis.length === 5 },
-  { id: "eclair",    icone: "⚡", nom: "Foudroyant",    desc: "Obtiens le rang Éclair (3 manches réussies min.)",
-    test: (p) => p.reussis.length >= 3 && p.moyenne < 250 },
-  { id: "survie5",   icone: "🔥", nom: "Survivant",     desc: "Mode Survie : 5 manches d'affilée",
-    test: (p) => p.mode === "survie" && p.reussis.length >= 5 },
-  { id: "survie15",  icone: "🦾", nom: "Increvable",    desc: "Mode Survie : 15 manches d'affilée",
-    test: (p) => p.mode === "survie" && p.reussis.length >= 15 },
-  { id: "lynx",      icone: "🦉", nom: "Œil de lynx",   desc: "Mode Piège : évite au moins 2 pièges sans te faire avoir",
-    test: (p) => p.mode === "piege" && p.piegesVus >= 2 && !p.manches.some((m) => m.echec === "piege") },
-  { id: "metronome", icone: "🎵", nom: "Métronome",     desc: "Mode Classique : 5 temps à moins de 60 ms d'écart",
-    test: (p) => p.mode === "classique" && p.reussis.length === 5 &&
+  { id: "rapide300", icone: "🚀", nom: "Fusée",           desc: "Un temps de réaction sous 300 ms",
+    test: (p) => typeof p.meilleur === "number" && p.meilleur < 300 },
+  { id: "rapide200", icone: "💥", nom: "Supersonique",    desc: "Un temps de réaction sous 200 ms",
+    test: (p) => typeof p.meilleur === "number" && p.meilleur < 200 },
+  { id: "sansfaute", icone: "🎯", nom: "Sans faute",      desc: "Classique : 5 manches sur 5",
+    test: (p) => p.jeu === "classique" && p.reussis.length === 5 },
+  { id: "eclair",    icone: "⚡", nom: "Foudroyant",      desc: "Obtiens le rang Éclair dans n'importe quel jeu",
+    test: (p) => p.eligibleRang && p.rang === RANGS[0] },
+  { id: "survie5",   icone: "🔥", nom: "Survivant",       desc: "Survie : 5 manches d'affilée",
+    test: (p) => p.jeu === "survie" && p.reussis.length >= 5 },
+  { id: "survie15",  icone: "🦾", nom: "Increvable",      desc: "Survie : 15 manches d'affilée",
+    test: (p) => p.jeu === "survie" && p.reussis.length >= 15 },
+  { id: "lynx",      icone: "🦉", nom: "Œil de lynx",     desc: "Piège : évite au moins 2 pièges sans te faire avoir",
+    test: (p) => p.jeu === "piege" && p.piegesVus >= 2 && !p.manches.some((m) => m.echec === "piege") },
+  { id: "metronome", icone: "🎵", nom: "Métronome",       desc: "Classique : 5 temps à moins de 60 ms d'écart",
+    test: (p) => p.jeu === "classique" && p.reussis.length === 5 &&
       Math.max(...p.reussis) - Math.min(...p.reussis) <= 60 },
-  { id: "accro",     icone: "🎮", nom: "Accro",         desc: "Joue 10 parties",
-    test: () => sauvegarde.parties >= 10 },
+  { id: "arcenciel", icone: "🌈", nom: "Arc-en-ciel",     desc: "Couleur piège : aucune erreur, aucun oubli",
+    test: (p) => p.jeu === "couleur" && p.erreurs === 0 && p.oublis === 0 },
+  { id: "chasseur",  icone: "🏹", nom: "Chasseur",        desc: "Chasse aux cibles : 20 cibles en moins de 15 s",
+    test: (p) => p.jeu === "cibles" && p.total < 15000 },
+  { id: "memoire10", icone: "🧠", nom: "Cerveau d'acier", desc: "Mémoire flash : retiens une suite de 10",
+    test: (p) => p.jeu === "memoire" && p.suite >= 10 },
+  { id: "explorateur", icone: "🧭", nom: "Touche-à-tout", desc: "Joue aux 6 jeux solo",
+    test: () => ORDRE_JEUX.every((j) => sauvegarde.joues[j]) },
+  { id: "duel4",     icone: "👥", nom: "Soirée jeux",     desc: "Termine un duel à 4 joueurs",
+    test: (p) => p.jeu === "duel" && p.joueurs === 4 },
+  { id: "defi3",     icone: "📅", nom: "Régulier",        desc: "Défi du jour : 3 jours d'affilée",
+    test: () => serieDefi() >= 3 },
+  { id: "defi7",     icone: "🗓️", nom: "Inarrêtable",     desc: "Défi du jour : 7 jours d'affilée",
+    test: () => serieDefi() >= 7 },
+  { id: "niveau5",   icone: "⭐", nom: "Étoile montante", desc: "Atteins le niveau 5",
+    test: () => infosNiveau(sauvegarde.xp).niveau >= 5 },
+  { id: "niveau10",  icone: "🌟", nom: "Légende",         desc: "Atteins le niveau 10",
+    test: () => infosNiveau(sauvegarde.xp).niveau >= 10 },
+  { id: "accro",     icone: "🎮", nom: "Accro",           desc: "Joue 25 parties",
+    test: () => sauvegarde.parties >= 25 },
 ];
 
 // Vérifie quels succès viennent d'être débloqués
 function verifierSucces(infosPartie) {
   const nouveaux = [];
   SUCCES.forEach((succes) => {
-    if (!sauvegarde.succes[succes.id] && succes.test(infosPartie)) {
+    if (sauvegarde.succes[succes.id]) return;
+    let reussi = false;
+    try {
+      reussi = succes.test(infosPartie);
+    } catch (erreur) {
+      reussi = false; // une info manque : ce succès n'est pas pour cette partie
+    }
+    if (reussi) {
       sauvegarde.succes[succes.id] = true;
       nouveaux.push(succes);
     }
@@ -903,27 +923,35 @@ function verifierSucces(infosPartie) {
   return nouveaux;
 }
 
-// Affiche les succès débloqués, un par un, en bas de l'écran
-function afficherNotifications(liste) {
-  liste.forEach((succes, i) => {
-    setTimeout(() => {
-      const toast = document.createElement("div");
-      toast.className = "toast";
-      const icone = document.createElement("span");
-      icone.className = "icone";
-      icone.textContent = succes.icone;
-      const texte = document.createElement("div");
-      const petit = document.createElement("small");
-      petit.textContent = "Succès débloqué !";
-      const nom = document.createElement("b");
-      nom.textContent = succes.nom;
-      texte.append(petit, nom);
-      toast.append(icone, texte);
-      $("toasts").appendChild(toast);
-      sons.succes();
-      setTimeout(() => toast.remove(), 3400);
-    }, 900 + i * 1200);
-  });
+function nombreSucces() {
+  return SUCCES.filter((succes) => sauvegarde.succes[succes.id]).length;
+}
+
+// --- Notifications en haut de l'écran, une par une ---
+let prochaineNotification = 0;
+
+function notifier(icone, petit, titre, avecSon = false) {
+  const maintenant = Date.now();
+  const debut = Math.max(maintenant + 700, prochaineNotification);
+  prochaineNotification = debut + 1100;
+  setTimeout(() => {
+    const toast = document.createElement("div");
+    toast.className = "toast";
+    const symbole = document.createElement("span");
+    symbole.className = "icone";
+    symbole.textContent = icone;
+    symbole.setAttribute("aria-hidden", "true");
+    const texte = document.createElement("div");
+    const ligne1 = document.createElement("small");
+    ligne1.textContent = petit;
+    const ligne2 = document.createElement("b");
+    ligne2.textContent = titre;
+    texte.append(ligne1, ligne2);
+    toast.append(symbole, texte);
+    $("toasts").appendChild(toast);
+    if (avecSon) sons.succes();
+    setTimeout(() => toast.remove(), 3400);
+  }, debut - maintenant);
 }
 
 // Remplit l'écran des succès
@@ -937,47 +965,62 @@ function remplirSucces() {
     const icone = document.createElement("span");
     icone.className = "icone";
     icone.textContent = debloque ? succes.icone : "🔒";
+    icone.setAttribute("aria-hidden", "true");
     const texte = document.createElement("div");
     const nom = document.createElement("b");
     nom.textContent = succes.nom;
     const desc = document.createElement("small");
-    desc.textContent = succes.desc;
+    desc.textContent = (debloque ? "" : "À débloquer : ") + succes.desc;
     texte.append(nom, desc);
     carte.append(icone, texte);
     grille.appendChild(carte);
   });
 
-  const total = nombreSucces();
-  let resume = total + " / " + SUCCES.length + " débloqués";
+  let resume = nombreSucces() + " / " + SUCCES.length + " débloqués";
   if (sauvegarde.meilleurTemps !== null) resume += " · Meilleur temps : " + sauvegarde.meilleurTemps + " ms";
   $("resume-succes").textContent = resume;
 }
 
-function nombreSucces() {
-  return SUCCES.filter((succes) => sauvegarde.succes[succes.id]).length;
+// =====================================================
+//  11. ÉCRAN TITRE ET MENUS
+// =====================================================
+
+// Crée les cartes des jeux solo
+function creerCartesJeux() {
+  const grille = $("grille-jeux");
+  ORDRE_JEUX.forEach((id) => {
+    const jeu = JEUX[id];
+    const carte = document.createElement("button");
+    carte.className = "carte-mode";
+    carte.dataset.jeu = id;
+    const morceaux = [
+      ["mode-icone", jeu.icone],
+      ["mode-nom", jeu.nom],
+      ["mode-desc", jeu.desc],
+      ["mode-record", ""],
+    ];
+    morceaux.forEach(([classe, texte]) => {
+      const span = document.createElement("span");
+      span.className = classe;
+      span.textContent = texte;
+      if (classe === "mode-icone") span.setAttribute("aria-hidden", "true");
+      carte.appendChild(span);
+    });
+    carte.addEventListener("click", () => lancerJeu(id));
+    grille.appendChild(carte);
+  });
 }
 
-// =====================================================
-//  9. ÉCRAN TITRE ET ÉCRANS ANNEXES
-// =====================================================
-
-// Met à jour les records affichés sur les cartes et le compteur de succès
+// Met à jour tout ce qui change sur l'écran titre
 function majEcranTitre() {
-  document.querySelectorAll("[data-record]").forEach((element) => {
-    const mode = element.dataset.record;
-    const valeur = sauvegarde.records[mode];
-    element.textContent = valeur === null ? "" : "🏆 Record : " + texteRecord(mode, valeur);
+  document.querySelectorAll(".carte-mode").forEach((carte) => {
+    const id = carte.dataset.jeu;
+    const valeur = sauvegarde.records[id];
+    carte.querySelector(".mode-record").textContent = valeur === null ? "" : "🏆 " + texteRecord(id, valeur);
   });
   $("compteur-succes").textContent = nombreSucces() + "/" + SUCCES.length;
-}
-
-function choisirMode(mode) {
-  modeChoisi = mode;
-  document.querySelectorAll(".carte-mode").forEach((carte) => {
-    const estChoisi = carte.dataset.mode === mode;
-    carte.classList.toggle("choisi", estChoisi);
-    carte.setAttribute("aria-pressed", estChoisi);
-  });
+  majPuceProfil();
+  majCarteDefi();
 }
 
 function allerAuMenu() {
@@ -986,23 +1029,18 @@ function allerAuMenu() {
 }
 
 function majBoutonSon() {
-  $("bouton-son").textContent = sauvegarde.son ? "🔊" : "🔇";
-  $("bouton-son").setAttribute("aria-label", sauvegarde.son ? "Couper le son" : "Activer le son");
+  const bouton = $("bouton-son");
+  bouton.textContent = sauvegarde.son ? "🔊" : "🔇";
+  bouton.setAttribute("aria-pressed", sauvegarde.son ? "true" : "false");
+  bouton.setAttribute("aria-label", sauvegarde.son ? "Couper le son" : "Activer le son");
 }
 
-// =====================================================
-//  10. BOUTONS ET CLAVIER
-// =====================================================
-
-// Cartes des modes
-document.querySelectorAll(".carte-mode").forEach((carte) => {
-  carte.addEventListener("click", () => {
-    choisirMode(carte.dataset.mode);
-    sons.clic();
-  });
+// --- Boutons du menu ---
+$("bouton-rapide").addEventListener("click", partieRapide);
+$("carte-duel").addEventListener("click", () => {
+  sons.clic();
+  ouvrirReglagesDuel();
 });
-
-$("bouton-jouer").addEventListener("click", demarrerPartie);
 
 $("bouton-aide").addEventListener("click", () => {
   sons.clic();
@@ -1015,19 +1053,20 @@ $("bouton-succes").addEventListener("click", () => {
   afficherEcran("ecran-succes");
 });
 
-document.querySelectorAll(".bouton-retour").forEach((bouton) => {
+document.querySelectorAll(".bouton-retour, .bouton-menu").forEach((bouton) => {
   bouton.addEventListener("click", () => {
     sons.clic();
     allerAuMenu();
   });
 });
 
-$("bouton-quitter").addEventListener("click", quitterPartie);
-$("bouton-copier").addEventListener("click", copierScore);
-$("bouton-rejouer").addEventListener("click", demarrerPartie);
-$("bouton-menu").addEventListener("click", () => {
-  sons.clic();
-  allerAuMenu();
+document.querySelectorAll(".bouton-quitter").forEach((bouton) => {
+  bouton.addEventListener("click", quitterJeu);
+});
+
+$("bouton-copier").addEventListener("click", () => copierEtDire(texteScore, "message-copie"));
+$("bouton-rejouer").addEventListener("click", () => {
+  if (relancer) relancer();
 });
 
 $("bouton-son").addEventListener("click", () => {
@@ -1044,46 +1083,77 @@ $("logo").addEventListener("animationend", (evenement) => {
 
 // Un clic sur le logo fait tomber la foudre ⚡
 $("logo").addEventListener("click", () => {
-  const logo = $("logo");
-  logo.classList.remove("zap");
-  void logo.offsetWidth;
-  logo.classList.add("zap");
+  relancerAnimation($("logo"), "zap");
   if (!calme) creerEclair();
   flash();
   sons.tonnerre();
 });
 
-// La zone de jeu : "pointerdown" marche pour la souris ET le tactile,
-// et réagit dès qu'on appuie (plus rapide que "click")
-zoneJeu.addEventListener("pointerdown", (evenement) => {
-  if (evenement.pointerType === "mouse" && evenement.button !== 0) return; // clic gauche seulement
-  evenement.preventDefault();
-  reaction();
-});
-
-// Clavier
+// =====================================================
+//  12. CLAVIER, DÉMARRAGE, APPLICATION INSTALLABLE
+// =====================================================
 document.addEventListener("keydown", (evenement) => {
-  // Espace pendant le jeu = réagir
-  if (ecranActuel === "ecran-jeu" && (evenement.code === "Space" || evenement.key === " ")) {
-    evenement.preventDefault(); // empêche la page de défiler
-    if (!evenement.repeat) reaction(); // ignore la touche maintenue enfoncée
-    return;
-  }
-  // Échap = quitter / retour au menu
+  // Échap = quitter le jeu / revenir au menu
   if (evenement.key === "Escape") {
-    if (ecranActuel === "ecran-jeu") quitterPartie();
+    if (jeuEnCours) quitterJeu();
     else if (ecranActuel !== "ecran-titre") allerAuMenu();
     return;
   }
-  // Entrée dans le champ prénom = Jouer
-  if (evenement.key === "Enter" && document.activeElement === $("champ-prenom")) {
-    demarrerPartie();
-  }
+  // Pendant un jeu, c'est le jeu qui s'occupe des touches
+  if (jeuEnCours && jeuEnCours.touche) jeuEnCours.touche(evenement);
 });
 
-// =====================================================
-//  AU CHARGEMENT DE LA PAGE
-// =====================================================
-$("champ-prenom").value = sauvegarde.prenom;
-majBoutonSon();
-majEcranTitre();
+// --- Application installable : le bouton "Installer" ---
+let demandeInstallation = null;
+window.addEventListener("beforeinstallprompt", (evenement) => {
+  evenement.preventDefault();          // on garde la demande pour plus tard
+  demandeInstallation = evenement;
+  $("bouton-installer").hidden = false;
+});
+$("bouton-installer").addEventListener("click", () => {
+  if (!demandeInstallation) return;
+  demandeInstallation.prompt();
+  demandeInstallation.userChoice.finally(() => {
+    demandeInstallation = null;
+    $("bouton-installer").hidden = true;
+  });
+});
+window.addEventListener("appinstalled", () => {
+  $("bouton-installer").hidden = true;
+  notifier("📲", "C'est fait !", "Jeu installé");
+});
+
+// --- Fonctionnement hors ligne (service worker) ---
+const enLocal = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+if ("serviceWorker" in navigator && (location.protocol === "https:" || enLocal)) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {
+      // pas grave : le jeu marche quand même en ligne
+    });
+  });
+}
+
+// --- Écran de chargement ---
+function cacherChargement() {
+  const ecran = $("chargement");
+  if (!ecran || ecran.classList.contains("cache")) return;
+  ecran.classList.add("cache");
+  document.body.classList.add("pret"); // lance les animations du logo
+  setTimeout(() => ecran.remove(), 600);
+}
+
+// --- Au démarrage (quand tous les fichiers sont chargés) ---
+window.addEventListener("DOMContentLoaded", () => {
+  creerCartesJeux();
+  appliquerTheme(sauvegarde.theme);
+  majBoutonSon();
+  majEcranTitre();
+  document.querySelectorAll(".ecran:not(.actif)").forEach((e) => e.setAttribute("aria-hidden", "true"));
+  requestAnimationFrame(boucleFond);
+
+  // On attend les polices (au plus 2,5 s), avec un petit délai pour l'animation
+  const polices = document.fonts ? document.fonts.ready : Promise.resolve();
+  const minimum = new Promise((ok) => setTimeout(ok, 500));
+  const maximum = new Promise((ok) => setTimeout(ok, 2500));
+  Promise.race([Promise.all([polices, minimum]), maximum]).then(cacherChargement);
+});

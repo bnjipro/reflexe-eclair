@@ -4,10 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#140a33">
-  <meta name="description" content="Réflexe Éclair : teste tes réflexes en 3 modes de jeu !">
+  <meta name="description" content="Réflexe Éclair : teste tes réflexes, défie tes amis à 4 et relève le défi du jour !">
   <title>Réflexe Éclair ⚡</title>
-  <!-- Icône de l'onglet : un éclair dessiné en SVG -->
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+
+  <!-- Application installable (PWA) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Réflexe ⚡">
+
   <!-- Polices Google Fonts : Lilita One (titres) et Nunito (texte) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,6 +24,16 @@
 </head>
 <body>
 
+  <!-- ================= ÉCRAN DE CHARGEMENT ================= -->
+  <div id="chargement" class="chargement" role="status" aria-live="polite">
+    <svg class="chargement-eclair" viewBox="0 0 64 64" aria-hidden="true">
+      <polygon points="38,2 10,36 29,36 22,62 54,24 35,24 44,2" fill="#ffd23f" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+    </svg>
+    <p class="chargement-titre">Réflexe Éclair</p>
+    <div class="chargement-barre" aria-hidden="true"><span></span></div>
+    <p class="sr-only">Chargement du jeu…</p>
+  </div>
+
   <!-- Décor : particules et éclairs en arrière-plan -->
   <canvas id="fond" aria-hidden="true"></canvas>
   <!-- Confettis (au-dessus de tout) -->
@@ -23,12 +41,29 @@
   <!-- Flash blanc quand un éclair tombe -->
   <div id="flash" aria-hidden="true"></div>
 
-  <!-- Bouton son on/off, toujours visible -->
-  <button id="bouton-son" class="bouton-son" title="Son activé / coupé" aria-label="Son">🔊</button>
+  <!-- Bouton son on/off, toujours visible (coupé par défaut : mode discret) -->
+  <button id="bouton-son" class="bouton-son" aria-pressed="false" aria-label="Activer le son">🔇</button>
+
+  <!-- Compte à rebours commun à tous les jeux -->
+  <div id="compte" class="decompte" aria-live="assertive">
+    <p id="compte-titre" class="compte-titre"></p>
+    <p id="compte-regle" class="compte-regle"></p>
+    <p id="compte-nombre" class="compte-nombre"></p>
+  </div>
 
   <!-- ================= ÉCRAN TITRE ================= -->
-  <section id="ecran-titre" class="ecran actif">
+  <section id="ecran-titre" class="ecran actif" tabindex="-1" aria-label="Menu principal">
     <div class="contenu">
+      <!-- Mon profil : avatar, prénom, niveau -->
+      <button id="puce-profil" class="puce-profil" title="Mon profil">
+        <span id="puce-avatar" class="puce-avatar">🙂</span>
+        <span class="puce-texte">
+          <b id="puce-nom">Ton prénom</b>
+          <small id="puce-niveau">Niveau 1</small>
+          <span class="mini-barre" aria-hidden="true"><span id="puce-xp"></span></span>
+        </span>
+      </button>
+
       <div class="logo" id="logo">
         <svg class="logo-eclair" viewBox="0 0 64 64" aria-hidden="true">
           <defs>
@@ -45,71 +80,135 @@
           <span class="l2">Éclair</span>
         </h1>
       </div>
-      <p class="slogan">Es-tu plus rapide que la foudre ?</p>
 
-      <input id="champ-prenom" type="text" placeholder="Ton prénom" maxlength="20" autocomplete="off" aria-label="Ton prénom">
+      <!-- Partie rapide -->
+      <button id="bouton-rapide" class="btn gros">⚡ Jouer</button>
+      <p class="sous-bouton">Partie rapide · un jeu au hasard · moins de 2 min</p>
 
-      <!-- Choix du mode de jeu -->
-      <div class="modes" role="group" aria-label="Mode de jeu">
-        <button class="carte-mode choisi" data-mode="classique" aria-pressed="true">
-          <span class="mode-icone">🎯</span>
-          <span class="mode-nom">Classique</span>
-          <span class="mode-desc">5 manches, vise la meilleure moyenne</span>
-          <span class="mode-record" data-record="classique"></span>
-        </button>
-        <button class="carte-mode" data-mode="survie" aria-pressed="false">
-          <span class="mode-icone">🔥</span>
-          <span class="mode-nom">Survie</span>
-          <span class="mode-desc">Continue tant que tu restes sous 400 ms</span>
-          <span class="mode-record" data-record="survie"></span>
-        </button>
-        <button class="carte-mode" data-mode="piege" aria-pressed="false">
-          <span class="mode-icone">🧊</span>
-          <span class="mode-nom">Piège</span>
-          <span class="mode-desc">Si l'écran devient bleu, ne clique PAS !</span>
-          <span class="mode-record" data-record="piege"></span>
-        </button>
+      <!-- Défi du jour -->
+      <div id="carte-defi" class="carte-defi">
+        <div class="defi-haut">
+          <span class="defi-titre">📅 Défi du jour <small id="defi-date"></small></span>
+          <span class="defi-serie" title="Jours d'affilée">🔥 <b id="defi-serie">0</b></span>
+        </div>
+        <p class="defi-jeu"><span id="defi-icone">🎯</span> <b id="defi-nom">Classique</b></p>
+        <p id="defi-statut" class="defi-statut">Le même défi pour tout le monde aujourd'hui !</p>
+        <div class="defi-boutons">
+          <button id="bouton-defi" class="btn">Relever le défi</button>
+          <button id="bouton-defi-partager" class="btn bleu" hidden>📋 Partager</button>
+        </div>
+        <p id="defi-message" class="defi-message" aria-live="polite"></p>
       </div>
 
-      <button id="bouton-jouer" class="btn gros">⚡ Jouer</button>
+      <!-- Les jeux solo (cartes créées par script.js) -->
+      <h2 class="titre-section">🎮 Jeux solo</h2>
+      <div id="grille-jeux" class="jeux"></div>
+
+      <!-- Duel -->
+      <button id="carte-duel" class="carte-duel">
+        <span class="duel-icone">👥</span>
+        <span class="duel-texte">
+          <b>Duel à 4</b>
+          <small>Sur le même appareil · touches A, C, N, P ou 4 zones tactiles</small>
+        </span>
+      </button>
 
       <div class="liens">
         <button id="bouton-aide" class="btn secondaire">❓ Comment jouer</button>
         <button id="bouton-succes" class="btn secondaire">🏅 Succès <span id="compteur-succes">0/0</span></button>
+        <button id="bouton-installer" class="btn secondaire" hidden>📲 Installer</button>
       </div>
     </div>
   </section>
 
-  <!-- ================= ÉCRAN COMMENT JOUER ================= -->
-  <section id="ecran-aide" class="ecran">
+  <!-- ================= ÉCRAN PROFIL ================= -->
+  <section id="ecran-profil" class="ecran" tabindex="-1" aria-labelledby="titre-profil">
     <div class="contenu">
-      <h2 class="titre-ecran">❓ Comment jouer</h2>
+      <h2 id="titre-profil" class="titre-ecran">👤 Mon profil</h2>
+      <p id="profil-message" class="profil-message" aria-live="polite"></p>
 
-      <div class="carte-aide">
-        <h3>Le principe</h3>
-        <p>L'écran est <b class="txt-rouge">ROUGE</b> : attends sans bouger…<br>
-           Dès qu'il devient <b class="txt-vert">VERT</b> : clique le plus vite possible !</p>
-        <p>Tu peux cliquer, toucher l'écran ou appuyer sur <kbd>Espace</kbd>.</p>
-        <p>Si tu cliques trop tôt, la manche est ratée 😅</p>
-        <p>Et pas de triche : un temps sous 100 ms est impossible pour un humain, il compte comme «&nbsp;Anticipé&nbsp;» 🔮</p>
-      </div>
+      <label class="etiquette" for="champ-prenom">Ton prénom</label>
+      <input id="champ-prenom" type="text" placeholder="Ton prénom" maxlength="16" autocomplete="off">
 
-      <div class="carte-aide">
-        <h3>Les 3 modes</h3>
-        <p>🎯 <b>Classique</b> : 5 manches. Ton score, c'est ta moyenne.</p>
-        <p>🔥 <b>Survie</b> : tu continues tant que tu cliques en moins de 400 ms. Combien de manches tiendras-tu ?</p>
-        <p>🧊 <b>Piège</b> : 5 manches, mais parfois l'écran devient <b class="txt-bleu">BLEU</b>. Surtout ne clique pas : attends le vert !</p>
-      </div>
-
-      <div class="carte-aide">
-        <h3>Les rangs</h3>
-        <div class="rangs-aide">
-          <span>⚡ Éclair<small>moins de 250 ms</small></span>
-          <span>🐆 Guépard<small>moins de 320 ms</small></span>
-          <span>🐇 Lapin<small>moins de 420 ms</small></span>
-          <span>🐢 Tortue<small>420 ms et plus</small></span>
+      <div class="carte-niveau">
+        <span id="profil-avatar" class="profil-avatar">🙂</span>
+        <div class="profil-infos">
+          <b id="profil-niveau">Niveau 1</b>
+          <div class="barre-xp" role="progressbar" aria-label="Progression vers le niveau suivant" id="profil-barre" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="profil-xp-remplie"></span></div>
+          <small id="profil-xp">0 / 100 XP</small>
         </div>
-        <p class="petit">Le record de moyenne compte si tu réussis au moins 3 manches.</p>
+      </div>
+      <p id="profil-stats" class="profil-stats"></p>
+
+      <h3 class="titre-section">Avatar</h3>
+      <div id="grille-avatars" class="grille-choix" role="group" aria-label="Choix de l'avatar"></div>
+
+      <h3 class="titre-section">Thème</h3>
+      <div id="grille-themes" class="grille-choix themes" role="group" aria-label="Choix du thème"></div>
+
+      <button id="bouton-profil-ok" class="btn gros-moyen">✅ C'est bon !</button>
+    </div>
+  </section>
+
+  <!-- ================= ÉCRAN COMMENT JOUER ================= -->
+  <section id="ecran-aide" class="ecran" tabindex="-1" aria-labelledby="titre-aide">
+    <div class="contenu">
+      <h2 id="titre-aide" class="titre-ecran">❓ Comment jouer</h2>
+
+      <div class="carte-aide">
+        <h3>⚡ Réflexes (Classique, Survie, Piège)</h3>
+        <p>L'écran est <b class="txt-rouge">ROUGE</b> : attends sans bouger…
+           Dès qu'il devient <b class="txt-vert">VERT</b> : clique, touche l'écran ou appuie sur <kbd>Espace</kbd> le plus vite possible !</p>
+        <p>🎯 <b>Classique</b> : 5 manches, ton score c'est ta moyenne.<br>
+           🔥 <b>Survie</b> : tu continues tant que tu restes sous 400 ms.<br>
+           🧊 <b>Piège</b> : si l'écran devient <b class="txt-bleu">BLEU</b>, ne clique surtout pas !</p>
+        <p class="petit">Pas de triche : un temps sous 100 ms est impossible pour un humain, il compte comme «&nbsp;Anticipé&nbsp;» 🔮. Le record de moyenne compte si tu réussis au moins 3 manches.</p>
+      </div>
+
+      <div class="carte-aide">
+        <h3>🌈 Couleur piège</h3>
+        <p>Un mot de couleur s'affiche. Clique (ou <kbd>Espace</kbd>) <b>seulement</b> si le mot ET sa couleur correspondent : «&nbsp;<b class="txt-vert">VERT</b>&nbsp;» écrit en vert, oui ; «&nbsp;<b class="txt-rouge">VERT</b>&nbsp;» écrit en rouge, non !</p>
+        <p class="petit">Bonne réponse rapide : jusqu'à +200 points. Bien ignoré : +50. Erreur : −100.</p>
+      </div>
+
+      <div class="carte-aide">
+        <h3>🏹 Chasse aux cibles</h3>
+        <p>Touche les 20 cibles le plus vite possible. Chaque tir à côté ajoute 0,5 seconde !</p>
+        <p class="petit">Au clavier : la cible suivante est sélectionnée automatiquement, appuie sur <kbd>Entrée</kbd>.</p>
+      </div>
+
+      <div class="carte-aide">
+        <h3>🧠 Mémoire flash</h3>
+        <p>Regarde la suite de couleurs, puis refais-la dans le même ordre. À chaque réussite, la suite s'allonge d'une couleur.</p>
+        <p class="petit">Au clavier : touches <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>. Chaque couleur a aussi son symbole (● ▲ ■ ★).</p>
+      </div>
+
+      <div class="carte-aide">
+        <h3>👥 Duel à 4</h3>
+        <p>De 2 à 4 joueurs sur le même appareil. Chacun a sa touche : <kbd>A</kbd> <kbd>C</kbd> <kbd>N</kbd> <kbd>P</kbd>, ou sa zone de l'écran sur téléphone. 7 manches : le premier qui appuie au vert gagne 5 points, puis 3, 2 et 1. Faux départ = 0 point !</p>
+      </div>
+
+      <div class="carte-aide">
+        <h3>📅 Défi du jour</h3>
+        <p>Chaque jour, un défi identique pour tout le monde (même jeu, même hasard). Joue-le chaque jour pour faire grandir ta série 🔥 et partage ton score dans Teams !</p>
+      </div>
+
+      <div class="carte-aide">
+        <h3>⭐ Niveaux et récompenses</h3>
+        <p>Chaque partie rapporte des XP : plus tu es fort, plus tu en gagnes (bonus de rang, de record, de défi et de succès). Monte de niveau pour débloquer des avatars et des thèmes.</p>
+        <div class="rangs-aide">
+          <span>⚡ Éclair</span>
+          <span>🐆 Guépard</span>
+          <span>🐇 Lapin</span>
+          <span>🐢 Tortue</span>
+        </div>
+      </div>
+
+      <div class="carte-aide">
+        <h3>📲 Installer le jeu</h3>
+        <p><b>Android / ordinateur</b> : bouton «&nbsp;📲 Installer&nbsp;» sur l'écran titre (ou menu du navigateur → «&nbsp;Installer l'application&nbsp;»).</p>
+        <p><b>iPhone</b> : dans Safari, bouton Partager → «&nbsp;Sur l'écran d'accueil&nbsp;».</p>
+        <p class="petit">Une fois ouvert une première fois, le jeu marche même sans Internet.</p>
       </div>
 
       <button class="btn bouton-retour">⬅ Retour</button>
@@ -117,38 +216,131 @@
   </section>
 
   <!-- ================= ÉCRAN SUCCÈS ================= -->
-  <section id="ecran-succes" class="ecran">
+  <section id="ecran-succes" class="ecran" tabindex="-1" aria-labelledby="titre-succes">
     <div class="contenu">
-      <h2 class="titre-ecran">🏅 Mes succès</h2>
+      <h2 id="titre-succes" class="titre-ecran">🏅 Mes succès</h2>
       <p id="resume-succes" class="slogan"></p>
       <div id="grille-succes" class="grille-succes"></div>
       <button class="btn bouton-retour">⬅ Retour</button>
     </div>
   </section>
 
-  <!-- ================= ÉCRAN DE JEU ================= -->
-  <section id="ecran-jeu" class="ecran">
-    <!-- Bouton pour quitter (en dehors de la zone, pour ne pas compter comme un clic de jeu) -->
-    <button id="bouton-quitter" class="bouton-quitter" aria-label="Quitter la partie">✕</button>
-
-    <!-- La grande zone qui change de couleur -->
+  <!-- ================= JEU : RÉFLEXES (Classique, Survie, Piège) ================= -->
+  <section id="ecran-jeu" class="ecran plein" tabindex="-1" aria-label="Jeu de réflexes">
+    <button class="bouton-quitter" aria-label="Quitter la partie">✕</button>
     <div id="zone-jeu" class="zone compte">
       <p id="info-mode" class="info-mode">🎯 Classique</p>
       <p id="info-manche" class="info-manche">Manche 1 / 5</p>
-      <p id="message-jeu" class="message">3</p>
+      <p id="message-jeu" class="message">Prêt ?</p>
       <p id="detail-jeu" class="detail"></p>
-      <!-- Les temps de chaque manche, en bas -->
       <ol id="liste-temps" class="liste-temps"></ol>
     </div>
   </section>
 
-  <!-- ================= ÉCRAN DE FIN ================= -->
-  <section id="ecran-fin" class="ecran">
+  <!-- ================= JEU : COULEUR PIÈGE ================= -->
+  <section id="ecran-couleur" class="ecran plein jeu-sombre" tabindex="-1" aria-label="Couleur piège">
+    <button class="bouton-quitter" aria-label="Quitter la partie">✕</button>
+    <div id="zone-couleur" class="zone-couleur">
+      <p class="info-mode">🌈 Couleur piège</p>
+      <div class="barre-infos">
+        <span id="couleur-carte">Carte 1 / 20</span>
+        <span id="couleur-points">0 pts</span>
+      </div>
+      <p class="consigne">Clique seulement si le mot <b>ET</b> sa couleur correspondent</p>
+      <div id="carte-couleur" class="carte-couleur">
+        <span id="mot-couleur" class="mot-couleur">ROUGE</span>
+        <div class="minuteur"><span id="minuteur-couleur"></span></div>
+      </div>
+      <p id="retour-couleur" class="retour-couleur" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- ================= JEU : CHASSE AUX CIBLES ================= -->
+  <section id="ecran-cibles" class="ecran plein jeu-sombre" tabindex="-1" aria-label="Chasse aux cibles">
+    <button class="bouton-quitter" aria-label="Quitter la partie">✕</button>
+    <p class="info-mode">🏹 Chasse aux cibles</p>
+    <div class="barre-infos haut">
+      <span id="cibles-compteur">Cible 0 / 20</span>
+      <span id="cibles-chrono">0,0 s</span>
+    </div>
+    <div id="arene" class="arene">
+      <button id="cible" class="cible" aria-label="Cible : appuie vite !" hidden></button>
+    </div>
+  </section>
+
+  <!-- ================= JEU : MÉMOIRE FLASH ================= -->
+  <section id="ecran-memoire" class="ecran plein jeu-sombre" tabindex="-1" aria-label="Mémoire flash">
+    <button class="bouton-quitter" aria-label="Quitter la partie">✕</button>
+    <div class="zone-memoire">
+      <p class="info-mode">🧠 Mémoire flash</p>
+      <p id="memoire-niveau" class="info-manche">Suite de 3</p>
+      <p id="memoire-message" class="memoire-message" aria-live="polite">Regarde bien…</p>
+      <div id="pads" class="pads"></div>
+    </div>
+  </section>
+
+  <!-- ================= DUEL : RÉGLAGES ================= -->
+  <section id="ecran-duel-config" class="ecran" tabindex="-1" aria-labelledby="titre-duel">
     <div class="contenu">
+      <h2 id="titre-duel" class="titre-ecran">👥 Duel</h2>
+      <p class="slogan">7 manches · le plus rapide au vert marque le plus de points</p>
+      <div class="choix-nombre" role="group" aria-label="Nombre de joueurs">
+        <button class="btn secondaire" data-nombre="2">2 joueurs</button>
+        <button class="btn secondaire" data-nombre="3">3 joueurs</button>
+        <button class="btn secondaire" data-nombre="4">4 joueurs</button>
+      </div>
+      <div id="liste-joueurs" class="liste-joueurs"></div>
+      <p id="duel-erreur" class="profil-message" aria-live="polite"></p>
+      <button id="bouton-duel-go" class="btn gros-moyen">⚡ C'est parti !</button>
+      <button class="btn secondaire bouton-retour">⬅ Retour</button>
+    </div>
+  </section>
+
+  <!-- ================= DUEL : LE JEU ================= -->
+  <section id="ecran-duel" class="ecran plein" tabindex="-1" aria-label="Duel">
+    <!-- Pas de bouton ✕ ici : un joueur pourrait le toucher par accident.
+         On quitte depuis le tableau des scores, ou avec la touche Échap. -->
+    <div id="zones-duel" class="zones-duel"></div>
+    <!-- Le "feu" au centre -->
+    <div id="feu" class="feu attente" aria-live="polite">
+      <small id="feu-manche">Manche 1 / 7</small>
+      <b id="feu-texte">Attends…</b>
+    </div>
+    <!-- Tableau des scores entre les manches -->
+    <div id="tableau" class="tableau" hidden>
+      <div class="tableau-boite">
+        <h3 id="tableau-titre">Après la manche 1</h3>
+        <div id="tableau-lignes" class="tableau-lignes"></div>
+        <button id="bouton-suite-duel" class="btn">Manche suivante ➜</button>
+        <button id="bouton-stop-duel" class="btn secondaire petit-bouton">✕ Arrêter le duel</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DUEL : PODIUM ================= -->
+  <section id="ecran-duel-fin" class="ecran" tabindex="-1" aria-labelledby="titre-podium">
+    <div class="contenu">
+      <h2 id="titre-podium" class="titre-ecran">🏆 Victoire !</h2>
+      <div id="podium" class="podium"></div>
+      <div id="podium-autres" class="podium-autres"></div>
+      <div class="boutons-fin">
+        <button id="bouton-revanche" class="btn">🔁 Revanche</button>
+        <button id="bouton-duel-copier" class="btn bleu">📋 Copier le résultat</button>
+        <button id="bouton-duel-reglages" class="btn secondaire">⚙️ Joueurs</button>
+        <button class="btn secondaire bouton-menu">🏠 Menu</button>
+      </div>
+      <p id="duel-copie" class="message-copie" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- ================= ÉCRAN DE FIN (jeux solo) ================= -->
+  <section id="ecran-fin" class="ecran" tabindex="-1" aria-labelledby="titre-fin">
+    <div class="contenu">
+      <p id="etiquette-defi" class="etiquette-defi" hidden>📅 Défi du jour</p>
       <h2 id="titre-fin" class="titre-ecran">Bravo !</h2>
 
       <!-- Badge du rang -->
-      <div id="badge" class="badge">
+      <div id="badge" class="badge" aria-hidden="true">
         <div class="badge-rayons"></div>
         <div id="badge-emoji" class="badge-emoji">🐆</div>
       </div>
@@ -162,9 +354,19 @@
       </div>
       <p id="nouveau-record" class="nouveau-record"></p>
 
-      <!-- Graphique des temps (dessiné en SVG par script.js) -->
-      <div class="graphique">
-        <p class="graphique-titre">Tes temps manche par manche</p>
+      <!-- XP gagnés -->
+      <div class="bloc-xp">
+        <div class="bloc-xp-haut">
+          <b id="xp-gagne">+0 XP</b>
+          <span id="xp-niveau">Niveau 1</span>
+        </div>
+        <div class="barre-xp"><span id="xp-barre"></span></div>
+        <p id="xp-details" class="xp-details"></p>
+      </div>
+
+      <!-- Graphique (dessiné en SVG par script.js) -->
+      <div id="bloc-graphique" class="graphique">
+        <p id="graphique-titre" class="graphique-titre">Tes temps manche par manche</p>
         <div id="graphique"></div>
         <p id="legende" class="legende"></p>
       </div>
@@ -172,15 +374,21 @@
       <div class="boutons-fin">
         <button id="bouton-copier" class="btn bleu">📋 Copier mon score</button>
         <button id="bouton-rejouer" class="btn">🔁 Rejouer</button>
-        <button id="bouton-menu" class="btn secondaire">🏠 Menu</button>
+        <button class="btn secondaire bouton-menu">🏠 Menu</button>
       </div>
       <p id="message-copie" class="message-copie" aria-live="polite"></p>
     </div>
   </section>
 
-  <!-- Petites notifications (succès débloqués) -->
+  <!-- Petites notifications (succès, niveaux…) -->
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
+  <!-- Les scripts : le cœur du jeu d'abord, puis chaque partie -->
   <script src="script.js"></script>
+  <script src="progression.js"></script>
+  <script src="defi.js"></script>
+  <script src="reflexe.js"></script>
+  <script src="minijeux.js"></script>
+  <script src="duel.js"></script>
 </body>
 </html>
