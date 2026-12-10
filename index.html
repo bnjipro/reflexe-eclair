@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Réflexe Éclair ⚡</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ===== Écran 1 : accueil ===== -->
+  <section id="ecran-accueil" class="ecran actif">
+    <h1>⚡ Réflexe Éclair ⚡</h1>
+    <p class="sous-titre">Clique dès que l'écran devient <strong class="vert-texte">VERT</strong> !</p>
+    <input id="champ-prenom" type="text" placeholder="Ton prénom" maxlength="20" autocomplete="off">
+    <button id="bouton-commencer" class="gros-bouton">Commencer</button>
+    <p id="record-accueil" class="record"></p>
+  </section>
+
+  <!-- ===== Écran 2 : le jeu ===== -->
+  <section id="ecran-jeu" class="ecran">
+    <!-- Cette grande zone change de couleur (rouge / vert / bleu) -->
+    <div id="zone-jeu" class="zone attente">
+      <p id="info-manche" class="info-manche">Manche 1 / 5</p>
+      <p id="message-jeu" class="message">Attends…</p>
+      <p id="detail-jeu" class="detail"></p>
+    </div>
+    <!-- Liste des temps de chaque manche -->
+    <ol id="liste-temps" class="liste-temps"></ol>
+  </section>
+
+  <!-- ===== Écran 3 : résultats ===== -->
+  <section id="ecran-fin" class="ecran">
+    <h1 id="titre-fin">Bravo !</h1>
+    <div id="rang" class="rang"></div>
+    <div class="stats">
+      <div class="stat"><span>Moyenne</span><strong id="stat-moyenne">–</strong></div>
+      <div class="stat"><span>Meilleur temps</span><strong id="stat-meilleur">–</strong></div>
+      <div class="stat"><span>Record perso</span><strong id="stat-record">–</strong></div>
+    </div>
+    <p id="nouveau-record" class="nouveau-record"></p>
+    <div class="boutons">
+      <button id="bouton-copier" class="gros-bouton bleu">📋 Copier mon score</button>
+      <button id="bouton-rejouer" class="gros-bouton">🔁 Rejouer</button>
+    </div>
+    <p id="message-copie" class="message-copie"></p>
+  </section>
+
+  <script src="script.js"></script>
+</body>
+</html>
